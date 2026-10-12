@@ -9,7 +9,7 @@
 
 ## 1. Sobre o Projeto
 
-Este projeto consiste no desenvolvimento de um **Software Educacional para o Ensino de Compiladores**, concebido como trabalho prático da disciplina de **Teoria dos Compiladores**.
+Este projeto consiste no desenvolvimento de um **Software Educacional para o Ensino de Compiladores**, concebido como trabalho prático da disciplina de **Compiladores**.
 
 ### 1.1 Objetivo Geral
 Desenvolver uma aplicação web interativa que permita a estudantes e professores visualizar, passo a passo, como um código-fonte de alto nível é processado pelas fases clássicas de um compilador:

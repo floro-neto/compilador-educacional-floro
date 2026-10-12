@@ -1,0 +1,30 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: compilador-backend
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    networks:
+      - compiler-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: compilador-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - compiler-net
+
+networks:
+  compiler-net:
+    driver: bridge

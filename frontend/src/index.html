@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Compilador Educacional - Mini-C</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge">Etapa 1: Ambiente & Estrutura</div>
+      <h1>Compilador Educacional — <span>Mini-C</span></h1>
+      <p>Ambiente integrado para visualização de etapas de compilação.</p>
+    </header>
+
+    <main class="card">
+      <div class="card-header">
+        <span class="status-indicator" id="statusIndicator"></span>
+        <span class="status-text" id="statusText">Aguardando backend...</span>
+      </div>
+      
+      <div class="card-body">
+        <h2 id="helloMessage">Carregando mensagem...</h2>
+        <p id="detailsMessage">Estabelecendo comunicação com a API REST...</p>
+      </div>
+
+      <div class="card-footer">
+        <button id="btnReload" onclick="fetchHelloMessage()">Testar Conexão Novamente</button>
+      </div>
+    </main>
+
+    <footer>
+      <p>Projeto de Compiladores &bull; Docker Compose &bull; FastAPI & Nginx</p>
+    </footer>
+  </div>
+  <script src="script.js"></script>
+</body>
+</html>

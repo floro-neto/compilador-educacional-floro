@@ -1,50 +1,40 @@
-# Compilador Educacional — Analisador para Mini-C
+# TAC to Stack Playground — Compilador Educacional
 
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Nginx](https://img.shields.io/badge/Nginx-Alpine-009639?logo=nginx&logoColor=white)](https://nginx.org/)
+[![Pytest](https://img.shields.io/badge/Pytest-Testing-0A9EDC?logo=pytest&logoColor=white)](https://docs.pytest.org/)
 
 ---
 
 ## 1. Sobre o Projeto
 
-Este projeto consiste no desenvolvimento de um **Software Educacional para o Ensino de Compiladores**, concebido como trabalho prático da disciplina de **Compiladores**.
+Software educacional concebido como trabalho prático da disciplina de **Compiladores**. O projeto é fundamentado no artigo acadêmico **TAC to Stack Playground**. 
 
-### 1.1 Objetivo Geral
-Desenvolver uma aplicação web interativa que permita a estudantes e professores visualizar, passo a passo, como um código-fonte de alto nível é processado pelas fases clássicas de um compilador:
-1. **Análise Léxica (Scanner):** Quebra do código em uma cadeia de *tokens*.
-2. **Análise Sintática (Parser):** Construção da Árvore de Sintaxe Abstrata (*AST*).
-3. **Análise Semântica:** Verificação de tipos, regras de escopo e tabela de símbolos.
-4. **Geração de Código Intermediário:** Criação de representações em código de três endereços (*TAC*).
+O objetivo é criar um ambiente web interativo onde alunos possam programar em **Mini-C**, que será traduzido para **ETAC** (Extended Three-Address Code) e, por fim, executado visualmente em uma Máquina de Pilha (Stack Machine).
 
-### 1.2 Escopo da Primeira Etapa
-Nesta primeira fase, o foco é a **estruturação da fundação do projeto**, garantindo:
-* Definição e delimitação da linguagem-alvo analisada.
-* Arquitetura em camadas com separação clara entre **Frontend** e **Backend**.
-* Conteinerização completa com **Docker** e orquestração via **Docker Compose**.
-* Integração de ponta a ponta comprovada pela mensagem *"Hello, World!"* requisitada assincronamente pelo navegador à API REST.
-* Documentação que garanta a reprodução limpa do ambiente em qualquer sistema operacional.
+### 1.1 Escopo da Etapa Atual (Etapa 2)
+
+Nesta segunda fase, o foco é a **construção da interface, entrada de dados e estabilidade**:
+
+* Interface gráfica contendo editor de código-fonte e seleção de exemplos práticos.
+* Estabelecimento de contrato de comunicação REST estruturado (JSON) entre Frontend e Backend.
+* Implementação de pipeline de segurança e validação para evitar processamento de códigos nulos ou requisições malformadas.
+* Adoção de Engenharia de Software baseada em **Testes Automatizados Contínuos** (Regressão, Validação e Integração).
 
 ---
 
-## 2. Linguagem-Alvo e Delimitação de Escopo
+## 2. Linguagem-Alvo e Delimitação
 
-### 2.1 Linguagem Escolhida: Mini-C
-A linguagem definida para análise é a **Mini-C**, um subconjunto estrito e formal da linguagem de programação C.
+A linguagem de entrada é o **Mini-C**, que será posteriormente mapeada para as tipagens do ETAC (`i32`, `f64`, `bool`).
 
-### 2.2 Justificativa da Escolha
-1. **Padrão Pedagógico:** A linguagem C é o modelo canônico adotado na literatura de compiladores, facilitando a assimilação dos conceitos teóricos.
-2. **Sintaxe Explícita e Não Ambígua:** Possui delimitadores claros de fim de instrução (`;`) e de blocos de escopo (`{` e `}`), simplificando a modelagem da gramática livre de contexto.
-3. **Tipagem Estática e Verificável:** Permite demonstrar com rigor didático as checagens semânticas clássicas (incompatibilidade de tipos numéricos e escopos).
+### O compilador processará as seguintes construções:
 
-### 2.3 Subconjunto Delimitado (Escopo Inicial)
-O compilador processará as seguintes construções:
-* **Tipos de Dados:** `int` (inteiros) e `float` (ponto flutuante).
-* **Declaração e Inicialização de Variáveis:** Ex.: `int total = 10;`, `float media;`.
-* **Atribuição e Expressões Aritméticas:** Operadores `+`, `-`, `*`, `/`, além de agrupamento por parênteses `( )` respeitando a precedência padrão.
-* **Estrutura Condicional:** Blocos de fluxo de controle `if` e `if / else`.
-* **Comentários e Separadores:** Suporte a comentários de linha única iniciados por `//` e descarte de espaços em branco / quebras de linha.
+* **Tipos de Dados:** Inteiros e ponto flutuante.
+* **Declaração e Inicialização:** Ex.: `int total = 10;`, `float taxa = 3.14;`.
+* **Atribuição e Expressões Aritméticas:** Operadores `+`, `-`, `*`, `/` respeitando a precedência padrão.
+* **Estrutura Condicional:** Blocos de fluxo de controle `if`.
 
 ---
 
@@ -59,108 +49,111 @@ A aplicação é dividida em dois microsserviços desacoplados e conteinerizados
 ┌───────────────────────────────┐
 │           FRONTEND            │
 │  Servidor Nginx (Alpine)      │
-│  HTML5 + CSS Moderno + JS     │
+│  Editor, Seletor de Exemplos  │
 └──────────────┬────────────────┘
-               │  Requisição Assíncrona (fetch)
+               │  Requisição Assíncrona (JSON POST)
                ▼  HTTP REST (Porta 8000)
 ┌───────────────────────────────┐
 │           BACKEND             │
-│  FastAPI + Uvicorn            │
-│  Python 3.11 (Slim)           │
+│  FastAPI + Pydantic + Pytest  │
+│  Pipeline de Validação        │
 └───────────────────────────────┘
 ```
-
-* **Frontend:** Serve os arquivos estáticos de forma leve e rápida via Nginx.
-* **Backend:** Expõe endpoints RESTful com FastAPI, responsável por receber o código-fonte nas próximas etapas e executar o *pipeline* de compilação.
-* **Rede Interna:** Uma rede em modo *bridge* (`compiler-net`) criada pelo Docker Compose permite o isolamento e comunicação dos contêineres.
 
 ---
 
 ## 4. Estrutura do Repositório
 
-```text
+```plaintext
 compilador-educacional/
 ├── backend/
 │   ├── app/
-│   │   └── main.py          # Aplicação FastAPI com rotas de status
-│   ├── Dockerfile           # Instruções de montagem da imagem Python
-│   └── requirements.txt     # Dependências Python (FastAPI e Uvicorn)
+│   │   ├── __init__.py      # Reconhecimento do pacote Python
+│   │   ├── main.py          # API, Contratos Pydantic e Lógica
+│   │   └── test_main.py     # Suíte de testes automatizados (Pytest)
+│   ├── Dockerfile
+│   └── requirements.txt     # Dependências (FastAPI, Pytest, etc)
+├── docs/
+│   └── registro_testes.md   # Relatório oficial de execução dos testes
 ├── frontend/
-│   ├── src/
-│   │   ├── index.html       # Interface gráfica com status em tempo real
-│   │   ├── style.css        # Folha de estilos moderna
-│   │   └── script.js        # Lógica de conexão assíncrona com o backend
-│   ├── Dockerfile           # Imagem base Nginx Alpine
-│   └── nginx.conf           # Configuração de roteamento do servidor web
-├── docker-compose.yml       # Orquestração dos serviços, portas e redes
-├── .gitignore               # Ignora arquivos temporários e logs
-└── README.md                # Documentação técnica e guia de execução
+│   ├── src/                 # HTML, CSS moderno e Lógica JS do Editor
+│   ├── Dockerfile
+│   └── nginx.conf
+├── docker-compose.yml       # Orquestração dos serviços
+└── README.md
 ```
 
 ---
 
-## 5. Pré-requisitos de Instalação
+## 5. Interface e Exemplos de Código
 
-Para executar o projeto sem instalar interpretadores ou dependências locais, é necessário ter instalado apenas o ambiente Docker:
+A interface web fornece exemplos pré-carregados para facilitar a experimentação com o subconjunto de linguagem:
 
-| Ferramenta | Versão Mínima Recomendada | Como Verificar a Instalação |
-| :--- | :--- | :--- |
-| **Docker Engine / Desktop** | `20.10.0` ou superior | `docker --version` |
-| **Docker Compose** | `v2.0.0` ou superior | `docker compose version` |
-| **Git** | `2.30.0` ou superior | `git --version` |
+1. **Exemplo 1 (Declaração de Variáveis):** Ilustra declarações básicas que gerarão inferência estática voltada aos tipos ETAC.
+2. **Exemplo 2 (Operadores Aritméticos):** Cálculos que serão convertidos em subexpressões lineares.
+3. **Exemplo 3 (Controle de Fluxo):** Estrutura condicional (`if`) para demonstrar comandos de desvio futuro em máquina de pilha.
 
 ---
 
-## 6. Comandos de Inicialização e Execução
+## 6. Contrato de Comunicação (API REST)
 
-### 6.1 Clonar o Repositório
-```bash
-git clone [https://github.com/SEU-USUARIO/SEU-REPOSITORIO.git](https://github.com/SEU-USUARIO/SEU-REPOSITORIO.git)
-cd compilador-educacional
+O processamento é acionado através da rota `POST /api/analyze`. O sistema trata ativamente erros HTTP 400 (códigos vazios) e HTTP 422 (campos ausentes).
+
+**Requisição (JSON):**
+
+```json
+{
+  "codigo": "int numero = 10;"
+}
 ```
 
-### 6.2 Construir e Iniciar os Contêineres
-Na pasta raiz do projeto, execute:
-```bash
-docker compose up --build
+**Resposta de Sucesso Esperada (HTTP 200 - JSON):**
+
+```json
+{
+  "mensagem": "Código recebido com sucesso.",
+  "recebido": true,
+  "linhas_identificadas": 1
+}
 ```
-> **Dica (Execução em Segundo Plano):** Se desejar liberar o terminal após iniciar, adicione o parâmetro `-d` (`docker compose up --build -d`).
 
 ---
 
-## 7. Como Acessar e Testar a Aplicação
+## 7. Comandos de Inicialização e Uso
 
-* **Interface Web do Compilador (Frontend):**
-  * URL: [http://localhost:3000](http://localhost:3000)
-  * **Comportamento esperado:** A página deve carregar imediatamente, exibir o indicador luminoso em **verde** com a legenda `Backend online (Porta 8000)` e a mensagem **"Hello, World!"**.
+### 7.1 Pré-requisitos
+* Docker Engine (v20+)
+* Docker Compose (v2+)
 
-* **Documentação Interativa da API (Swagger/OpenAPI):**
-  * URL: [http://localhost:8000/docs](http://localhost:8000/docs)
+### 7.2 Construir e Iniciar
+Na raiz do projeto, execute:
 
-* **Endpoint Direto do Backend:**
-  * URL: [http://localhost:8000/api/hello](http://localhost:8000/api/hello)
+```bash
+docker compose up --build -d
+```
+
+### 7.3 Acesso
+* **Aplicação (Editor):** http://localhost:3000
+* **API e Documentação OpenAPI:** http://localhost:8000/docs
 
 ---
 
-## 8. Comandos de Encerramento e Limpeza
+## 8. Testes Automatizados
 
-### 8.1 Parar e Remover os Contêineres
-Se estiver rodando com o terminal bloqueado, pressione `Ctrl + C` e execute:
+Conforme exigido nas diretrizes de engenharia de software, o projeto possui testes contínuos:
+
+* **Integração:** Validação da recepção de payloads REST.
+* **Validação Unitária:** Bloqueio de submissão de payloads vazios ou compostos apenas de espaços.
+* **Regressão:** Validação do endpoint raiz para garantir a saúde geral do servidor.
+
+**Para rodar os testes localmente via Docker:**  
+Com os contêineres rodando, execute:
+
 ```bash
-docker compose down
+docker compose exec backend pytest app/test_main.py -v
 ```
 
-### 8.2 Parar Removendo Volumes e Redes
-Para garantir uma remoção completa das redes temporárias:
-```bash
-docker compose down -v
-```
-
-### 8.3 Limpar Imagens Construídas Localmente
-Para liberar espaço em disco ou forçar a remoção das imagens geradas:
-```bash
-docker compose down --rmi local -v
-```
+O relatório detalhado das últimas execuções, falhas e correções está disponível no arquivo `docs/registro_testes.md`.
 
 ---
 
@@ -168,36 +161,23 @@ docker compose down --rmi local -v
 
 Para simular o cenário de avaliação em uma máquina zerada e garantir que não existem dependências ocultas:
 
-1. **Garantir que o ambiente antigo foi completamente desmontado:**
+1. Desmonte completamente o ambiente e limpe os volumes:
    ```bash
    docker compose down -v --rmi local
    ```
-2. **Reconstruir sem utilizar caches de compilação anteriores:**
+2. Reconstrua sem utilizar caches anteriores:
    ```bash
    docker compose build --no-cache
    ```
-3. **Subir os serviços:**
+3. Suba os serviços:
    ```bash
-   docker compose up
+   docker compose up -d
    ```
-4. **Verificação dos Critérios de Sucesso:**
-   * O terminal deve imprimir: `Application startup complete. Uvicorn running...`.
-   * Ao abrir [http://localhost:3000](http://localhost:3000), o card deve exibir `Hello, World!` instantaneamente.
+4. Verifique a saúde do sistema rodando a suíte de testes (instrução da seção 8). Se todos os testes passarem (`PASSED`), a instalação limpa foi um sucesso.
 
 ---
 
-## 10. Resolução de Problemas Comuns
+## 10. Limitações da Versão Atual
 
-* **Porta 3000 ou 8000 já em uso:**
-  * Encerre o processo conflitante ou altere a porta mapeada à esquerda no arquivo `docker-compose.yml` (ex.: `"3001:80"`).
-* **Erro `docker: command not found`:**
-  * Inicie o aplicativo Docker Desktop e aguarde a indicação de que o motor está rodando.
-* **Frontend exibindo "Erro de Conexão":**
-  * Verifique os logs do backend com `docker compose logs backend` para diagnosticar eventuais falhas.
-
----
-
-## 11. Autoria e Licença
-
-Desenvolvido para a disciplina de **Compiladores**.
-Consulte o repositório para mais detalhes.
+* A aplicação valida a presença física do código (rejeita strings vazias) e o formato JSON da requisição.
+* A análise léxica (scanner) e a construção da árvore sintática (AST) ainda não estão conectadas à rota de resposta. Isso será abordado de forma incremental nas próximas etapas, onde o código será convertido definitivamente para o modelo ETAC.

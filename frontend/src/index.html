@@ -5,17 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TAC to Stack Playground</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 <body>
   <div class="container">
     <header>
-      <div class="badge">Etapa 2: Interface e Entrada</div>
+      <div class="badge">Etapa 3: Analisador Léxico (Scanner)</div>
       <h1>TAC to Stack <span>Playground</span></h1>
-      <p>Ambiente didático de compilação: de <strong>Mini-C</strong> para <strong>ETAC</strong> e Máquina de Pilha.</p>
+      <p>Ambiente didático de compilação: de <strong>Mini-C</strong> para <strong>ETAC</strong></p>
     </header>
+
+    <!-- Botão de Tutorial Didático -->
+    <div class="tutorial-bar">
+      <button onclick="toggleTutorial()" class="btn-tutorial">📚 O que é a Análise Léxica?</button>
+    </div>
+    <div id="tutorialBox" class="tutorial-box hidden">
+      <h4>Guia Rápido do Compilador</h4>
+      <p>O <strong>Analisador Léxico (Scanner)</strong> é a primeira fase da compilação. Ele lê o texto do seu código e o quebra em pequenos pedaços chamados <strong>Tokens</strong>.</p>
+      <p>Exemplo: <code>int x = 10;</code> vira 5 tokens: Palavra Reservada (int), Identificador (x), Operador (=), Literal (10) e Delimitador (;).</p>
+    </div>
 
     <main class="card">
       <div class="card-header">
@@ -23,9 +31,9 @@
           <label for="exampleSelect">Carregar Exemplo:</label>
           <select id="exampleSelect" onchange="loadExample()">
             <option value="empty">-- Selecione ou digite abaixo --</option>
-            <option value="ex1">Ex 1: Declaração de Variáveis (i32, f64)</option>
-            <option value="ex2">Ex 2: Operações Aritméticas Básicas</option>
-            <option value="ex3">Ex 3: Estrutura Condicional (if)</option>
+            <option value="ex1">Ex 1: Declaração (Tipos ETAC)</option>
+            <option value="ex2">Ex 2: Expressões e Operadores</option>
+            <option value="ex3">Ex 3: Erro Léxico Intencional (@)</option>
           </select>
         </div>
         <div class="header-right">
@@ -38,14 +46,42 @@
         <textarea id="codeInput" placeholder="Escreva seu código Mini-C aqui..." spellcheck="false"></textarea>
       </div>
 
-      <div class="card-footer">
-        <button id="btnAnalyze" onclick="analyzeCode()">Analisar Código</button>
+      <div class="card-footer" style="display: flex; justify-content: space-between; align-items: center;">
+        <label style="font-size: 0.9rem; color: var(--text-muted); cursor: pointer;">
+          <input type="checkbox" id="stepByStepCheck" checked> 
+          ✨ Animação Didática (Passo a Passo)
+        </label>
+        <button id="btnAnalyze" onclick="analyzeCode()">Executar Scanner</button>
       </div>
     </main>
 
-    <section class="results-section">
-      <h3>Saída da Análise</h3>
-      <pre id="outputConsole">O resultado do processamento aparecerá aqui.</pre>
+    <!-- Seção de Erros Léxicos -->
+    <section id="errorSection" class="results-section hidden error-section">
+      <h3>🚨 Erros Léxicos Encontrados</h3>
+      <div id="errorConsole"></div>
+    </section>
+
+    <!-- Seção de Tokens -->
+    <section id="tokenSection" class="results-section hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h3>Tabela de Tokens Identificados</h3>
+        <span id="tokenCount" class="badge"></span>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Linha</th>
+              <th>Coluna</th>
+              <th>Tipo (Categoria)</th>
+              <th>Lexema (Valor)</th>
+            </tr>
+          </thead>
+          <tbody id="tokenTableBody">
+            <!-- Tokens serão injetados aqui -->
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <footer>

@@ -1,77 +1,106 @@
-// Dicionário de exemplos alinhados com ETAC (i32, f64) e o artigo
 const examples = {
   empty: "",
-  ex1: "// Declaração de variáveis e inferência de tipos (i32, f64)\nint contador = 0;\nfloat taxa = 3.14;",
-  ex2: "// Operações aritméticas básicas no modelo de três endereços\nint a = 10;\nint b = 5;\nint resultado = a + b * 2;",
-  ex3: "// Estrutura condicional simulando controle de fluxo em pilha\nint limite = 100;\nif (limite > 50) {\n    limite = limite - 10;\n}"
+  ex1: "// Declaração de variáveis\nint contador = 0;\nf64 taxa = 3.14;",
+  ex2: "// Operações e laços\nwhile (contador < 10) {\n    contador = contador + 1;\n}",
+  ex3: "// Código com Erro Léxico (@, #)\nint limite = 100;\nif (limite > 50) {\n    @limite = limite # 10;\n}"
 };
 
-// Função de carregar exemplo no editor
 function loadExample() {
-  const select = document.getElementById("exampleSelect");
-  const codeInput = document.getElementById("codeInput");
-  codeInput.value = examples[select.value];
-  document.getElementById("outputConsole").textContent = "Aguardando envio...";
-  document.getElementById("outputConsole").className = "";
+  document.getElementById("codeInput").value = examples[document.getElementById("exampleSelect").value];
+  hideResults();
 }
 
-// Ping inicial de status para ver se o backend ligou
+function toggleTutorial() {
+  document.getElementById("tutorialBox").classList.toggle("hidden");
+}
+
+function hideResults() {
+  document.getElementById("tokenSection").classList.add("hidden");
+  document.getElementById("errorSection").classList.add("hidden");
+  document.getElementById("tokenTableBody").innerHTML = "";
+  document.getElementById("errorConsole").innerHTML = "";
+}
+
 async function checkStatus() {
-  const indicator = document.getElementById('statusIndicator');
-  const text = document.getElementById('statusText');
   try {
     const res = await fetch('http://localhost:8000/api/hello');
     if (res.ok) {
-      indicator.className = 'status-indicator connected';
-      text.textContent = 'Backend Online';
+      document.getElementById('statusIndicator').className = 'status-indicator connected';
+      document.getElementById('statusText').textContent = 'Scanner Online';
     }
   } catch (e) {
-    indicator.className = 'status-indicator error';
-    text.textContent = 'Backend Offline';
+    document.getElementById('statusIndicator').className = 'status-indicator error';
+    document.getElementById('statusText').textContent = 'Backend Offline';
   }
 }
 
-// Função para enviar o código ao Backend via JSON
 async function analyzeCode() {
+  hideResults();
   const code = document.getElementById("codeInput").value;
-  const consoleOut = document.getElementById("outputConsole");
-  
-  // Validação puramente no frontend: Vazio ou só espaços
   if (!code.trim()) {
-    consoleOut.textContent = "Erro de Validação: Informe um código-fonte antes de solicitar a análise.";
-    consoleOut.className = "output-error";
+    alert("Informe um código-fonte antes de solicitar a análise.");
     return;
   }
-
-  consoleOut.textContent = "Enviando código ao compilador...";
-  consoleOut.className = "";
 
   try {
     const response = await fetch('http://localhost:8000/api/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ codigo: code }) // Contrato de dados
+      body: JSON.stringify({ codigo: code })
     });
-
     const data = await response.json();
 
-    // Trata erro de requisição mal formatada (ex: validação do backend)
-    if (!response.ok) {
-      throw new Error(data.detail || "Erro desconhecido retornado pelo servidor.");
+    // 1. Processa os Erros Léxicos
+    if (data.erros && data.erros.length > 0) {
+      const errBox = document.getElementById("errorConsole");
+      data.erros.forEach(err => {
+        const div = document.createElement("div");
+        div.className = "error-item";
+        div.textContent = `▶ Erro na linha ${err.linha}, coluna ${err.coluna}: ${err.mensagem}`;
+        errBox.appendChild(div);
+      });
+      document.getElementById("errorSection").classList.remove("hidden");
     }
 
-    // Sucesso
-    consoleOut.textContent = JSON.stringify(data, null, 2);
-    
-  } catch (error) {
-    // Falhas de comunicação ou erros mapeados
-    consoleOut.className = "output-error";
-    if (error.message === "Failed to fetch") {
-      consoleOut.textContent = "Falha Crítica: Não foi possível comunicar com o servidor. Verifique a conexão e tente novamente.";
-    } else {
-      consoleOut.textContent = `Falha na requisição: ${error.message}`;
+    // 2. Processa os Tokens
+    if (data.tokens && data.tokens.length > 0) {
+      document.getElementById("tokenSection").classList.remove("hidden");
+      document.getElementById("tokenCount").textContent = `${data.tokens.length} Tokens`;
+      
+      const tbody = document.getElementById("tokenTableBody");
+      const stepByStep = document.getElementById("stepByStepCheck").checked;
+
+      if (stepByStep) {
+        // Diferencial: Animação Passo a Passo Didática
+        let i = 0;
+        const interval = setInterval(() => {
+          if (i >= data.tokens.length) {
+            clearInterval(interval);
+            return;
+          }
+          tbody.appendChild(createTokenRow(data.tokens[i]));
+          i++;
+        }, 100); // 100ms por token
+      } else {
+        // Renderiza tudo de uma vez
+        data.tokens.forEach(t => tbody.appendChild(createTokenRow(t)));
+      }
     }
+  } catch (error) {
+    alert("Falha de comunicação com o servidor.");
   }
+}
+
+function createTokenRow(token) {
+  const tr = document.createElement("tr");
+  tr.className = "token-row";
+  tr.innerHTML = `
+    <td>${token.linha}</td>
+    <td>${token.coluna}</td>
+    <td><span class="type-${token.tipo}">${token.tipo}</span></td>
+    <td>${token.lexema}</td>
+  `;
+  return tr;
 }
 
 window.addEventListener('DOMContentLoaded', checkStatus);

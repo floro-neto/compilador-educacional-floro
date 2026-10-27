@@ -14,16 +14,57 @@ Software educacional concebido como trabalho prático da disciplina de **Compila
 
 O objetivo é criar um ambiente web interativo onde alunos possam programar em **Mini-C**, que será traduzido para **ETAC** (Extended Three-Address Code) e, por fim, executado visualmente em uma Máquina de Pilha (Stack Machine).
 
-### 1.1 Escopo da Etapa Atual (Etapa 2)
-
-Nesta segunda fase, o foco é a **construção da interface, entrada de dados e estabilidade**:
-
-* Interface gráfica contendo editor de código-fonte e seleção de exemplos práticos.
-* Estabelecimento de contrato de comunicação REST estruturado (JSON) entre Frontend e Backend.
-* Implementação de pipeline de segurança e validação para evitar processamento de códigos nulos ou requisições malformadas.
-* Adoção de Engenharia de Software baseada em **Testes Automatizados Contínuos** (Regressão, Validação e Integração).
+### 1.1 Escopo da Etapa Atual (Etapa 3)
+Nesta terceira fase, o foco é a implementação do **Analisador Léxico (Scanner)**:
+* **Diferencial:** Interface didática com guia rápido embutido (tutorial inicial para o aluno) e animação visual passo a passo da tokenização para suprir a lacuna de abstração de ferramentas comuns.
+* Tokenização completa e documentada de palavras reservadas, identificadores, literais, operadores e delimitadores do subconjunto da linguagem.
+* Tratamento defensivo de erros léxicos: o sistema identifica caracteres inválidos, reporta a linha e coluna exata, mas não interrompe a análise, permitindo mapear múltiplos erros.
 
 ---
+
+## 1.2 Escopo Léxico (Subconjunto Mini-C / ETAC)
+
+O scanner (analisador léxico) foi construído e testado para reconhecer exclusivamente o seguinte subconjunto de regras:
+
+| Categoria | Exemplos | Tratamento pelo Scanner (Regras) |
+| :--- | :--- | :--- |
+| **Palavras Reservadas** | `int`, `float`, `i32`, `f64`, `bool`, `if`, `else`, `while`, `return` | Classificadas como `PALAVRA_RESERVADA` após casar com a RegEx de identificadores e verificar dicionário. |
+| **Identificadores** | `numero`, `resultado`, `_var1` | `[a-zA-Z_][a-zA-Z0-9_]*` (Não pode iniciar com números). |
+| **Literais Reais (Float)** | `3.14`, `0.5` | `\d+\.\d+` (Possuem precedência de avaliação sobre os inteiros). |
+| **Literais Inteiros** | `10`, `0`, `42` | `\d+` |
+| **Operadores** | `+`, `-`, `*`, `/`, `=`, `==`, `<`, `>`, `<=`, `>=`, `!=` | Verificação exata (Regex greedy prioriza operadores compostos). |
+| **Delimitadores** | `(`, `)`, `{`, `}`, `;`, `,` | Classificados como caracteres de bloco e pontuação de fim de instrução. |
+| **Comentários** | `// linha` e `/* bloco */` | Capturados, mas descartados; não geram tokens finais. |
+| **Espaços em Branco** | ` `, `\t`, `\n`, `\r` | Descartados; utilizados apenas para computar a progressão de linha e coluna. |
+| **Caracteres Inválidos** | `@`, `#`, `$` | Geram objeto `ERRO_LEXICO` informando a localização exata, sem paralisar o scanner. |
+
+---
+
+## 1.3 Contrato de Comunicação da API (Atualizado)
+
+O processamento é acionado através da rota `POST /api/analyze`. 
+
+**Requisição (JSON):**
+```json
+{
+  "codigo": "int x = 10 @;"
+}
+
+Resposta do Backend (Exemplo com Tokens e Erros combinados):
+
+{
+  "sucesso": false,
+  "mensagem": "Erros léxicos encontrados.",
+  "tokens": [
+    { "tipo": "PALAVRA_RESERVADA", "lexema": "int", "linha": 1, "coluna": 1 },
+    { "tipo": "IDENTIFICADOR", "lexema": "x", "linha": 1, "coluna": 5 },
+    { "tipo": "OPERADOR", "lexema": "=", "linha": 1, "coluna": 7 },
+    { "tipo": "LITERAL_INTEIRO", "lexema": "10", "linha": 1, "coluna": 9 }
+  ],
+  "erros": [
+    { "tipo": "ERRO_LEXICO", "lexema": "@", "linha": 1, "coluna": 12, "mensagem": "Caractere não reconhecido: '@'" }
+  ]
+}
 
 ## 2. Linguagem-Alvo e Delimitação
 
@@ -180,4 +221,4 @@ Para simular o cenário de avaliação em uma máquina zerada e garantir que nã
 ## 10. Limitações da Versão Atual
 
 * A aplicação valida a presença física do código (rejeita strings vazias) e o formato JSON da requisição.
-* A análise léxica (scanner) e a construção da árvore sintática (AST) ainda não estão conectadas à rota de resposta. Isso será abordado de forma incremental nas próximas etapas, onde o código será convertido definitivamente para o modelo ETAC.
+* A análise léxica (scanner) e a construção da árvore sintática (AST) ainda não estão conectadas à rota de resposta. Isso será abordado de forma incremental nas próximas etapas, onde o código será convertido definitivamente para o modelo ETAC.docker compose down

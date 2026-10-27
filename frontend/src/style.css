@@ -101,3 +101,40 @@ button:hover { background-color: var(--primary-hover); color: #ffffff; }
 .output-error { color: var(--error) !important; }
 
 footer { text-align: center; margin-top: 2rem; font-size: 0.85rem; color: var(--text-muted); }
+
+/* Novos estilos para a Etapa 3 */
+.hidden { display: none !important; }
+
+.tutorial-bar { text-align: center; margin-bottom: 1rem; }
+.btn-tutorial { background-color: var(--card-bg); color: var(--text-main); border: 1px solid var(--border); }
+.btn-tutorial:hover { background-color: var(--border); }
+
+.tutorial-box {
+  background-color: rgba(56, 189, 248, 0.1); border: 1px solid var(--primary);
+  padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem; font-size: 0.9rem;
+}
+.tutorial-box h4 { color: var(--primary); margin-bottom: 0.5rem; }
+
+.table-responsive { overflow-x: auto; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 1rem; text-align: left; }
+th, td { padding: 0.75rem; border-bottom: 1px solid var(--border); }
+th { color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase; background: rgba(15,23,42,0.5); }
+td { font-family: 'Fira Code', monospace; font-size: 0.9rem; }
+
+tr.token-row { animation: fadeIn 0.3s ease-in-out; }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-5px); background-color: rgba(56,189,248,0.3); }
+  to { opacity: 1; transform: translateY(0); background-color: transparent; }
+}
+
+.error-section { border-color: var(--error); background-color: rgba(239, 68, 68, 0.05); margin-bottom: 1.5rem;}
+.error-section h3 { color: var(--error) !important; }
+.error-item { color: var(--error); font-family: 'Fira Code', monospace; font-size: 0.9rem; margin-bottom: 0.5rem; }
+
+.type-PALAVRA_RESERVADA { color: #c678dd; }
+.type-IDENTIFICADOR { color: #61afef; }
+.type-LITERAL_INTEIRO, .type-LITERAL_FLOAT { color: #d19a66; }
+.type-OPERADOR { color: #56b6c2; }
+.type-DELIMITADOR { color: #abb2bf; }

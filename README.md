@@ -65,6 +65,7 @@ Resposta do Backend (Exemplo com Tokens e Erros combinados):
     { "tipo": "ERRO_LEXICO", "lexema": "@", "linha": 1, "coluna": 12, "mensagem": "Caractere não reconhecido: '@'" }
   ]
 }
+```json
 
 ## 2. Linguagem-Alvo e Delimitação
 

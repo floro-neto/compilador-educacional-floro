@@ -1,9 +1,9 @@
 const examples = {
   empty: "",
-  ex1: "// Declaração de variável válida\nint contador = 10;",
-  ex2: "// Atribuição\nresultado = 5;",
-  ex3: "// Código com Erro Léxico\nint @limite = 100;",
-  ex4: "// Erro Sintático (falta ponto e vírgula)\nint numero = 10"
+  ex1: "// Exemplo 1: Múltiplas Declarações (AST Completa)\nint base = 10;\nfloat altura = 5.5;\ni32 contador = 0;",
+  ex2: "// Exemplo 2: Atribuições Diretas\nvalor = 100;\nresultado = 5;",
+  ex3: "// Exemplo 3: Erros Léxicos Misturados\nint @tamanho = 50;\nfloat peso! = 20.5;",
+  ex4: "// Exemplo 4: Erros Sintáticos (Faltam delimitadores)\nint numero = 10\ni32 limite = 50\n"
 };
 
 function loadExample() {

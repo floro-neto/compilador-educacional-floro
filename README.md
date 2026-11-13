@@ -14,29 +14,35 @@ Software educacional concebido como trabalho prático da disciplina de **Compila
 
 O objetivo é criar um ambiente web interativo onde alunos possam programar em **Mini-C**, que será traduzido para **ETAC** (Extended Three-Address Code) e, por fim, executado visualmente em uma Máquina de Pilha (Stack Machine).
 
-### 1.1 Escopo da Etapa Atual (Etapa 3)
-Nesta terceira fase, o foco é a implementação do **Analisador Léxico (Scanner)**:
-* **Diferencial:** Interface didática com guia rápido embutido (tutorial inicial para o aluno) e animação visual passo a passo da tokenização para suprir a lacuna de abstração de ferramentas comuns.
-* Tokenização completa e documentada de palavras reservadas, identificadores, literais, operadores e delimitadores do subconjunto da linguagem.
-* Tratamento defensivo de erros léxicos: o sistema identifica caracteres inválidos, reporta a linha e coluna exata, mas não interrompe a análise, permitindo mapear múltiplos erros.
-
+### 1.1 Escopo da Etapa Atual (Etapa 4)
+Nesta quarta fase, o foco é a implementação do **Analisador Sintático (Parser)** e construção da **Árvore Sintática Abstrata (AST)**:
+* **Diferencial:** Para suprir as lacunas das ferramentas da literatura, implementamos um parser de Descida Recursiva, que permite devolver mensagens de erro altamente didáticas baseadas na gramática. A interface também renderiza a hierarquia da AST visualmente.
+* A análise sintática só ocorre se a análise léxica (Etapa 3) passar sem erros. O modo *panic* (recuperação de erros sintáticos) foi desativado em favor da clareza didática do primeiro erro encontrado.
 ---
 
-## 1.2 Escopo Léxico (Subconjunto Mini-C / ETAC)
+## 2. Gramática e Escopo Sintático (Mini-C / ETAC)
 
-O scanner (analisador léxico) foi construído e testado para reconhecer exclusivamente o seguinte subconjunto de regras:
+O *Parser* foi projetado para validar a seguinte gramática EBNF:
 
-| Categoria | Exemplos | Tratamento pelo Scanner (Regras) |
-| :--- | :--- | :--- |
-| **Palavras Reservadas** | `int`, `float`, `i32`, `f64`, `bool`, `if`, `else`, `while`, `return` | Classificadas como `PALAVRA_RESERVADA` após casar com a RegEx de identificadores e verificar dicionário. |
-| **Identificadores** | `numero`, `resultado`, `_var1` | `[a-zA-Z_][a-zA-Z0-9_]*` (Não pode iniciar com números). |
-| **Literais Reais (Float)** | `3.14`, `0.5` | `\d+\.\d+` (Possuem precedência de avaliação sobre os inteiros). |
-| **Literais Inteiros** | `10`, `0`, `42` | `\d+` |
-| **Operadores** | `+`, `-`, `*`, `/`, `=`, `==`, `<`, `>`, `<=`, `>=`, `!=` | Verificação exata (Regex greedy prioriza operadores compostos). |
-| **Delimitadores** | `(`, `)`, `{`, `}`, `;`, `,` | Classificados como caracteres de bloco e pontuação de fim de instrução. |
-| **Comentários** | `// linha` e `/* bloco */` | Capturados, mas descartados; não geram tokens finais. |
-| **Espaços em Branco** | ` `, `\t`, `\n`, `\r` | Descartados; utilizados apenas para computar a progressão de linha e coluna. |
-| **Caracteres Inválidos** | `@`, `#`, `$` | Geram objeto `ERRO_LEXICO` informando a localização exata, sem paralisar o scanner. |
+```ebnf
+programa       = { declaracao | comando } ;
+declaracao     = tipo IDENTIFICADOR [ "=" expressao ] ";" ;
+tipo           = "int" | "float" | "i32" | "f64" | "bool" ;
+comando        = atribuicao | condicional | laco | bloco | retorno ;
+atribuicao     = IDENTIFICADOR "=" expressao ";" ;
+condicional    = "if" "(" expressao ")" bloco [ "else" bloco ] ;
+laco           = "while" "(" expressao ")" bloco ;
+bloco          = "{" { declaracao | comando } "}" ;
+retorno        = "return" expressao ";" ;
+
+expressao      = expr_relacional ;
+expr_relacional= expr_soma { ( "==" | "!=" | "<" | ">" | "<=" | ">=" ) expr_soma } ;
+expr_soma      = expr_mult { ( "+" | "-" ) expr_mult } ;
+expr_mult      = fator { ( "*" | "/" ) fator } ;
+fator          = IDENTIFICADOR | LITERAL_INTEIRO | LITERAL_FLOAT | "(" expressao ")" ;
+
+Nota: Atualmente o parser foca em reconhecer construções de declaração, atribuição e fatores numéricos/variáveis diretos para compor a raiz da AST. As subexpressões matemáticas serão expandidas nas próximas fases.
+```
 
 ---
 
@@ -47,23 +53,41 @@ O processamento é acionado através da rota `POST /api/analyze`.
 **Requisição (JSON):**
 ```json
 {
-  "codigo": "int x = 10 @;"
+  "codigo": "int x = 10 ;"
 }
 
 Resposta do Backend (Exemplo com Tokens e Erros combinados):
 
 {
-  "sucesso": false,
-  "mensagem": "Erros léxicos encontrados.",
-  "tokens": [
-    { "tipo": "PALAVRA_RESERVADA", "lexema": "int", "linha": 1, "coluna": 1 },
-    { "tipo": "IDENTIFICADOR", "lexema": "x", "linha": 1, "coluna": 5 },
-    { "tipo": "OPERADOR", "lexema": "=", "linha": 1, "coluna": 7 },
-    { "tipo": "LITERAL_INTEIRO", "lexema": "10", "linha": 1, "coluna": 9 }
-  ],
-  "erros": [
-    { "tipo": "ERRO_LEXICO", "lexema": "@", "linha": 1, "coluna": 12, "mensagem": "Caractere não reconhecido: '@'" }
-  ]
+  "lexico": {
+    "sucesso": true,
+    "tokens": [
+      { "tipo": "PALAVRA_RESERVADA", "lexema": "int", "linha": 1, "coluna": 1 },
+      { "tipo": "IDENTIFICADOR", "lexema": "x", "linha": 1, "coluna": 5 },
+      { "tipo": "OPERADOR", "lexema": "=", "linha": 1, "coluna": 7 },
+      { "tipo": "LITERAL_INTEIRO", "lexema": "10", "linha": 1, "coluna": 9 },
+      { "tipo": "DELIMITADOR", "lexema": ";", "linha": 1, "coluna": 11 }
+    ],
+    "erros": []
+  },
+  "sintatico": {
+    "sucesso": true,
+    "ast": {
+      "tipo": "PROGRAMA",
+      "filhos": [
+        {
+          "tipo": "DECLARACAO",
+          "linha": 1,
+          "coluna": 1,
+          "atributos": { "tipoDado": "int", "nome": "x" },
+          "filhos": [
+             { "tipo": "NUMERO", "atributos": { "valor": "10" }, "filhos": [] }
+          ]
+        }
+      ]
+    },
+    "erros": []
+  }
 }
 ```
 
@@ -222,4 +246,3 @@ Para simular o cenário de avaliação em uma máquina zerada e garantir que nã
 ## 10. Limitações da Versão Atual
 
 * A aplicação valida a presença física do código (rejeita strings vazias) e o formato JSON da requisição.
-* A análise léxica (scanner) e a construção da árvore sintática (AST) ainda não estão conectadas à rota de resposta. Isso será abordado de forma incremental nas próximas etapas, onde o código será convertido definitivamente para o modelo ETAC.docker compose down

@@ -3,13 +3,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 from app.scanner import Scanner
+from app.parser import Parser
 
+# 1. INICIALIZAÇÃO DO APP - Esta é a linha que estava faltando!
 app = FastAPI(
     title="TAC to Stack Playground API",
     description="Backend para o compilador educacional Mini-C para ETAC",
-    version="3.0.0"
+    version="4.0.0"
 )
 
+# 2. Configuração de CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -42,15 +45,32 @@ def analyze_code(payload: CodePayload):
             detail="Informe um código-fonte válido antes de solicitar a análise."
         )
         
-    # Executa a Análise Léxica (Etapa 3)
     scanner = Scanner(codigo_limpo)
     scanner.tokenize()
+    lexico_sucesso = len(scanner.erros) == 0
     
-    sucesso = len(scanner.erros) == 0
-    
-    return {
-        "sucesso": sucesso,
-        "mensagem": "Análise léxica concluída." if sucesso else "Erros léxicos encontrados.",
-        "tokens": scanner.tokens,
-        "erros": scanner.erros
+    response = {
+        "lexico": {
+            "sucesso": lexico_sucesso,
+            "tokens": scanner.tokens,
+            "erros": scanner.erros
+        },
+        "sintatico": {
+            "sucesso": False,
+            "ast": None,
+            "erros": []
+        }
     }
+    
+    if lexico_sucesso and scanner.tokens:
+        parser = Parser(scanner.tokens)
+        ast = parser.parse()
+        sintatico_sucesso = len(parser.erros) == 0
+        
+        response["sintatico"]["sucesso"] = sintatico_sucesso
+        if sintatico_sucesso:
+            response["sintatico"]["ast"] = ast
+        else:
+            response["sintatico"]["erros"] = parser.erros
+            
+    return response

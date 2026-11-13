@@ -1,8 +1,9 @@
 const examples = {
   empty: "",
-  ex1: "// Declaração de variáveis\nint contador = 0;\nf64 taxa = 3.14;",
-  ex2: "// Operações e laços\nwhile (contador < 10) {\n    contador = contador + 1;\n}",
-  ex3: "// Código com Erro Léxico (@, #)\nint limite = 100;\nif (limite > 50) {\n    @limite = limite # 10;\n}"
+  ex1: "// Declaração de variável válida\nint contador = 10;",
+  ex2: "// Atribuição\nresultado = 5;",
+  ex3: "// Código com Erro Léxico\nint @limite = 100;",
+  ex4: "// Erro Sintático (falta ponto e vírgula)\nint numero = 10"
 };
 
 function loadExample() {
@@ -16,9 +17,11 @@ function toggleTutorial() {
 
 function hideResults() {
   document.getElementById("tokenSection").classList.add("hidden");
+  document.getElementById("astSection").classList.add("hidden");
   document.getElementById("errorSection").classList.add("hidden");
   document.getElementById("tokenTableBody").innerHTML = "";
   document.getElementById("errorConsole").innerHTML = "";
+  document.getElementById("astContainer").innerHTML = "";
 }
 
 async function checkStatus() {
@@ -26,7 +29,7 @@ async function checkStatus() {
     const res = await fetch('http://localhost:8000/api/hello');
     if (res.ok) {
       document.getElementById('statusIndicator').className = 'status-indicator connected';
-      document.getElementById('statusText').textContent = 'Scanner Online';
+      document.getElementById('statusText').textContent = 'Compilador Online';
     }
   } catch (e) {
     document.getElementById('statusIndicator').className = 'status-indicator error';
@@ -35,60 +38,102 @@ async function checkStatus() {
 }
 
 async function analyzeCode() {
+  console.log("Botão clicado! Iniciando compilação...");
   hideResults();
+  
   const code = document.getElementById("codeInput").value;
-  if (!code.trim()) {
-    alert("Informe um código-fonte antes de solicitar a análise.");
-    return;
+  if (!code.trim()) { 
+      alert("Informe um código-fonte válido."); 
+      return; 
   }
 
   try {
+    console.log("Enviando código para o backend:", code);
     const response = await fetch('http://localhost:8000/api/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ codigo: code })
     });
+    
+    console.log("Status da resposta HTTP:", response.status);
     const data = await response.json();
+    console.log("JSON recebido do backend:", data);
 
-    // 1. Processa os Erros Léxicos
-    if (data.erros && data.erros.length > 0) {
-      const errBox = document.getElementById("errorConsole");
-      data.erros.forEach(err => {
+    const errBox = document.getElementById("errorConsole");
+
+    // Processa Erros Léxicos
+    if (data.lexico && !data.lexico.sucesso && data.lexico.erros && data.lexico.erros.length > 0) {
+      data.lexico.erros.forEach(err => {
         const div = document.createElement("div");
         div.className = "error-item";
-        div.textContent = `▶ Erro na linha ${err.linha}, coluna ${err.coluna}: ${err.mensagem}`;
+        div.textContent = `▶ Erro Léxico (L${err.linha}:C${err.coluna}): ${err.mensagem}`;
         errBox.appendChild(div);
       });
       document.getElementById("errorSection").classList.remove("hidden");
     }
 
-    // 2. Processa os Tokens
-    if (data.tokens && data.tokens.length > 0) {
-      document.getElementById("tokenSection").classList.remove("hidden");
-      document.getElementById("tokenCount").textContent = `${data.tokens.length} Tokens`;
-      
-      const tbody = document.getElementById("tokenTableBody");
-      const stepByStep = document.getElementById("stepByStepCheck").checked;
+    // Processa Erros Sintáticos
+    if (data.sintatico && !data.sintatico.sucesso && data.sintatico.erros && data.sintatico.erros.length > 0) {
+      data.sintatico.erros.forEach(err => {
+        const div = document.createElement("div");
+        div.className = "error-item";
+        div.textContent = `▶ Erro Sintático (L${err.linha}:C${err.coluna}): ${err.mensagem}`;
+        errBox.appendChild(div);
+      });
+      document.getElementById("errorSection").classList.remove("hidden");
+    }
 
+    // Renderiza a AST
+    if (data.sintatico && data.sintatico.sucesso && data.sintatico.ast) {
+      const astContainer = document.getElementById("astContainer");
+      astContainer.appendChild(renderAST(data.sintatico.ast));
+      document.getElementById("astSection").classList.remove("hidden");
+    }
+
+    // Processa os Tokens
+    if (data.lexico && data.lexico.tokens && data.lexico.tokens.length > 0) {
+      document.getElementById("tokenSection").classList.remove("hidden");
+      document.getElementById("tokenCount").textContent = `${data.lexico.tokens.length} Tokens`;
+      const tbody = document.getElementById("tokenTableBody");
+      
+      const stepByStep = document.getElementById("stepByStepCheck").checked;
       if (stepByStep) {
-        // Diferencial: Animação Passo a Passo Didática
         let i = 0;
         const interval = setInterval(() => {
-          if (i >= data.tokens.length) {
-            clearInterval(interval);
-            return;
-          }
-          tbody.appendChild(createTokenRow(data.tokens[i]));
+          if (i >= data.lexico.tokens.length) { clearInterval(interval); return; }
+          tbody.appendChild(createTokenRow(data.lexico.tokens[i]));
           i++;
-        }, 100); // 100ms por token
+        }, 100);
       } else {
-        // Renderiza tudo de uma vez
-        data.tokens.forEach(t => tbody.appendChild(createTokenRow(t)));
+        data.lexico.tokens.forEach(t => tbody.appendChild(createTokenRow(t)));
       }
     }
+    console.log("Renderização concluída.");
+
   } catch (error) {
-    alert("Falha de comunicação com o servidor.");
+    console.error("Erro fatal no Javascript:", error);
+    alert("Falha de comunicação com o servidor. Verifique o console (F12).");
   }
+}
+
+function renderAST(node) {
+  const li = document.createElement("li");
+  
+  let content = `<span class="ast-type">${node.tipo}</span>`;
+  if (node.atributos) {
+    const attrs = Object.entries(node.atributos).map(([k, v]) => `${k}: ${v}`).join(", ");
+    content += `<span class="ast-attr">(${attrs})</span>`;
+  }
+  li.innerHTML = content;
+
+  if (node.filhos && node.filhos.length > 0) {
+    const ul = document.createElement("ul");
+    node.filhos.forEach(filho => {
+      ul.appendChild(renderAST(filho));
+    });
+    li.appendChild(ul);
+  }
+  return li;
 }
 
 function createTokenRow(token) {

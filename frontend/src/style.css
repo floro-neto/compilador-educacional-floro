@@ -138,3 +138,49 @@ tr.token-row { animation: fadeIn 0.3s ease-in-out; }
 .type-LITERAL_INTEIRO, .type-LITERAL_FLOAT { color: #d19a66; }
 .type-OPERADOR { color: #56b6c2; }
 .type-DELIMITADOR { color: #abb2bf; }
+
+/* --- Estilos da Árvore Sintática (AST) --- */
+.tree-container {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.9rem;
+  padding-left: 0;
+  margin: 0;
+}
+.tree-container ul {
+  list-style-type: none;
+  padding-left: 1.5rem;
+  position: relative;
+}
+.tree-container li {
+  margin: 0;
+  padding: 0.3rem 0;
+  position: relative;
+}
+.tree-container li::before {
+  content: '';
+  position: absolute;
+  top: 0.8rem;
+  left: -1rem;
+  width: 0.8rem;
+  border-top: 1px dashed var(--text-muted);
+}
+.tree-container li::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1rem;
+  border-left: 1px dashed var(--text-muted);
+}
+.tree-container li:last-child::after {
+  bottom: auto;
+  height: 0.8rem;
+}
+.ast-type {
+  color: var(--primary);
+  font-weight: bold;
+}
+.ast-attr {
+  color: var(--success);
+  margin-left: 0.5rem;
+}

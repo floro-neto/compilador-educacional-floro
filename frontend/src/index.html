@@ -10,19 +10,18 @@
 <body>
   <div class="container">
     <header>
-      <div class="badge">Etapa 3: Analisador Léxico (Scanner)</div>
+      <div class="badge">Etapa 4: Analisador Sintático (Parser & AST)</div>
       <h1>TAC to Stack <span>Playground</span></h1>
       <p>Ambiente didático de compilação: de <strong>Mini-C</strong> para <strong>ETAC</strong></p>
     </header>
 
-    <!-- Botão de Tutorial Didático -->
     <div class="tutorial-bar">
-      <button onclick="toggleTutorial()" class="btn-tutorial">📚 O que é a Análise Léxica?</button>
+      <button onclick="toggleTutorial()" class="btn-tutorial">📚 O que é a Análise Sintática?</button>
     </div>
     <div id="tutorialBox" class="tutorial-box hidden">
-      <h4>Guia Rápido do Compilador</h4>
-      <p>O <strong>Analisador Léxico (Scanner)</strong> é a primeira fase da compilação. Ele lê o texto do seu código e o quebra em pequenos pedaços chamados <strong>Tokens</strong>.</p>
-      <p>Exemplo: <code>int x = 10;</code> vira 5 tokens: Palavra Reservada (int), Identificador (x), Operador (=), Literal (10) e Delimitador (;).</p>
+      <h4>Guia Rápido do Compilador (Parser)</h4>
+      <p>Enquanto o <strong>Scanner</strong> identifica palavras isoladas, o <strong>Analisador Sintático (Parser)</strong> verifica se elas formam frases válidas seguindo as regras (gramática) da linguagem.</p>
+      <p>Se o código estiver correto, ele gera uma <strong>Árvore Sintática Abstrata (AST)</strong>. Nossa ferramenta usa o método <em>Descendente Recursivo</em>, que indica exatamente qual regra gramatical foi violada caso falte um ponto e vírgula, por exemplo.</p>
     </div>
 
     <main class="card">
@@ -31,9 +30,10 @@
           <label for="exampleSelect">Carregar Exemplo:</label>
           <select id="exampleSelect" onchange="loadExample()">
             <option value="empty">-- Selecione ou digite abaixo --</option>
-            <option value="ex1">Ex 1: Declaração (Tipos ETAC)</option>
-            <option value="ex2">Ex 2: Expressões e Operadores</option>
-            <option value="ex3">Ex 3: Erro Léxico Intencional (@)</option>
+            <option value="ex1">Ex 1: Declaração Válida (int x = 10;)</option>
+            <option value="ex2">Ex 2: Atribuição Simples</option>
+            <option value="ex3">Ex 3: Erro Léxico (@)</option>
+            <option value="ex4">Ex 4: Erro Sintático (Falta ponto e vírgula)</option>
           </select>
         </div>
         <div class="header-right">
@@ -48,23 +48,34 @@
 
       <div class="card-footer" style="display: flex; justify-content: space-between; align-items: center;">
         <label style="font-size: 0.9rem; color: var(--text-muted); cursor: pointer;">
-          <input type="checkbox" id="stepByStepCheck" checked> 
-          ✨ Animação Didática (Passo a Passo)
+          <input type="checkbox" id="stepByStepCheck"> 
+          ✨ Animação Léxica
         </label>
-        <button id="btnAnalyze" onclick="analyzeCode()">Executar Scanner</button>
+        <button id="btnAnalyze" onclick="analyzeCode()">Executar Compilação</button>
       </div>
     </main>
 
-    <!-- Seção de Erros Léxicos -->
+    <!-- Erros Léxicos e Sintáticos -->
     <section id="errorSection" class="results-section hidden error-section">
-      <h3>🚨 Erros Léxicos Encontrados</h3>
+      <h3>🚨 Erros Encontrados</h3>
       <div id="errorConsole"></div>
     </section>
 
-    <!-- Seção de Tokens -->
+    <!-- Árvore Sintática (AST) -->
+    <section id="astSection" class="results-section hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h3>Árvore Sintática Abstrata (AST)</h3>
+        <span class="badge" style="background: var(--success); color: #fff; border-color: var(--success);">Sintaxe Válida</span>
+      </div>
+      <div class="table-responsive">
+        <ul id="astContainer" class="tree-container"></ul>
+      </div>
+    </section>
+
+    <!-- Tokens -->
     <section id="tokenSection" class="results-section hidden">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-        <h3>Tabela de Tokens Identificados</h3>
+        <h3>Tabela de Tokens (Scanner)</h3>
         <span id="tokenCount" class="badge"></span>
       </div>
       <div class="table-responsive">
@@ -77,9 +88,7 @@
               <th>Lexema (Valor)</th>
             </tr>
           </thead>
-          <tbody id="tokenTableBody">
-            <!-- Tokens serão injetados aqui -->
-          </tbody>
+          <tbody id="tokenTableBody"></tbody>
         </table>
       </div>
     </section>

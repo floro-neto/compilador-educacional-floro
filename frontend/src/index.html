@@ -1,102 +1,347 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TAC to Stack Playground</title>
   <link rel="stylesheet" href="style.css">
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="badge">Etapa 4: Analisador Sintático (Parser & AST)</div>
+  <!-- Barra Superior Fixa -->
+  <nav class="top-bar">
+    <div class="top-left">
+      <div class="status-pill" title="Status da conexão com o backend FastAPI">
+        <span class="status-indicator" id="statusIndicator"></span>
+        <span class="status-text" id="statusText">Conectando...</span>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <button id="btnTheme" class="btn-ghost btn-animated" onclick="toggleTheme()" aria-label="Alternar tema">
+        <span id="themeIcon">☀️</span>
+        <span id="themeLabel">Tema Claro</span>
+      </button>
+
+      <div class="about-wrapper">
+        <button id="btnAboutCompilers" class="btn-outline btn-animated" onclick="toggleAboutPanel(event)" aria-expanded="false" aria-controls="aboutPanel">
+          📘 Sobre compiladores
+        </button>
+
+        <!-- Painel Flutuante Expansível (passa por cima da página) -->
+        <aside id="aboutPanel" class="about-panel" aria-hidden="true">
+          <div class="about-panel-header">
+            <h3>Sobre Compiladores</h3>
+            <button class="btn-close-panel" onclick="closeAboutPanel()" aria-label="Fechar painel">&times;</button>
+          </div>
+          <div class="about-panel-body">
+            <p>
+              Um <strong>compilador</strong> é um programa que traduz código escrito em uma linguagem legível por humanos (<em>código-fonte</em>) para uma representação de nível mais baixo ou executável, verificando se o programa obedece às regras da linguagem.
+            </p>
+
+            <h4>Para que serve?</h4>
+            <ul>
+              <li><strong>Detectar erros cedo:</strong> identifica símbolos inválidos e estruturas gramaticais incorretas antes da execução.</li>
+              <li><strong>Estruturar o significado:</strong> transforma texto linear em estruturas hierárquicas (como árvores) fáceis de analisar e otimizar.</li>
+              <li><strong>Gerar código eficiente:</strong> prepara o programa para rodar em máquinas virtuais ou processadores reais.</li>
+            </ul>
+
+            <h4>Fases principais</h4>
+            <ol>
+              <li><strong>Análise Léxica (Scanner):</strong> lê o código caractere a caractere e agrupa palavras válidas em <em>tokens</em>.</li>
+              <li><strong>Análise Sintática (Parser):</strong> verifica se a sequência de tokens respeita a gramática (EBNF) e constrói a <em>Árvore Sintática Abstrata (AST)</em>.</li>
+              <li><strong>Análise Semântica:</strong> valida tipos, escopos e declarações de variáveis.</li>
+              <li><strong>Geração de Código Intermediário / Final:</strong> traduz a AST para instruções como <em>ETAC</em> e máquina de pilha.</li>
+            </ol>
+
+            <div class="about-note">
+              Neste ambiente (<strong>TAC to Stack Playground</strong>), você acompanha visualmente a jornada do código <strong>Mini-C</strong> passando pelo Scanner e pelo Parser até a construção da AST.
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Conteúdo Principal -->
+  <div class="app-shell">
+    <!-- Cabeçalho Central -->
+    <header class="hero-header" id="heroHeader">
+      <div class="hero-badge">Mini-C &rarr; ETAC &rarr; Stack Machine</div>
       <h1>TAC to Stack <span>Playground</span></h1>
-      <p>Ambiente didático de compilação: de <strong>Mini-C</strong> para <strong>ETAC</strong></p>
+      <p class="hero-subtitle">Ambiente interativo para explorar análise léxica, gramática EBNF e árvores sintáticas.</p>
+
+      <div class="hero-actions" id="heroActions">
+        <button id="btnHowToUse" class="btn-how-to btn-animated" onclick="handleHowToUse()">
+          ✨ Como utilizar
+        </button>
+      </div>
     </header>
 
-    <div class="tutorial-bar">
-      <button onclick="toggleTutorial()" class="btn-tutorial">📚 O que é a Análise Sintática?</button>
-    </div>
-    <div id="tutorialBox" class="tutorial-box hidden">
-      <h4>Guia Rápido do Compilador (Parser)</h4>
-      <p>Enquanto o <strong>Scanner</strong> identifica palavras isoladas, o <strong>Analisador Sintático (Parser)</strong> verifica se elas formam frases válidas seguindo as regras (gramática) da linguagem.</p>
-      <p>Se o código estiver correto, ele gera uma <strong>Árvore Sintática Abstrata (AST)</strong>. Nossa ferramenta usa o método <em>Descendente Recursivo</em>, que indica exatamente qual regra gramatical foi violada caso falte um ponto e vírgula, por exemplo.</p>
-    </div>
+    <!-- Área de Trabalho com Transição Animada -->
+    <main class="workspace" id="workspace">
+      <!-- Coluna Esquerda (inicia centralizada, desliza para a esquerda ao executar) -->
+      <section class="left-column" id="leftColumn">
+        <div class="editor-card" id="editorCard">
+          <div class="editor-header">
+            <div class="editor-title">
+              <span class="dot dot-blue"></span>
+              <span>Editor Mini-C</span>
+              <span class="highlight-pill hidden" id="editorHighlightBadge"></span>
+            </div>
+            <span class="char-counter" id="charCounter">0 / 20000 caracteres</span>
+          </div>
 
-    <main class="card">
-      <div class="card-header">
-        <div class="header-left">
-          <label for="exampleSelect">Carregar Exemplo:</label>
-          <select id="exampleSelect" onchange="loadExample()">
-            <option value="empty">-- Selecione ou digite abaixo --</option>
-            <option value="ex1">Ex 1: Múltiplas Declarações</option>
-            <option value="ex2">Ex 2: Atribuições Diretas</option>
-            <option value="ex3">Ex 3: Erros Léxicos (@, !)</option>
-            <option value="ex4">Ex 4: Erro Sintático (Falta ponto e vírgula)</option>
-          </select>
+          <div class="editor-body">
+            <textarea
+              id="codeInput"
+              placeholder="// Digite seu código Mini-C aqui ou escolha um exemplo abaixo...&#10;int resultado = 10 + 5 * 2;"
+              spellcheck="false"
+              maxlength="20000"
+            ></textarea>
+          </div>
+
+          <div class="editor-footer">
+            <!-- Canto inferior esquerdo: Dropdown Exemplos -->
+            <div class="dropdown-wrapper" id="examplesWrapper">
+              <button
+                id="btnExamples"
+                type="button"
+                class="btn-secondary btn-animated"
+                onclick="toggleExamplesDropdown(event)"
+                aria-expanded="false"
+                aria-haspopup="listbox"
+              >
+                <span>Exemplos</span>
+                <span class="chevron" id="examplesChevron">▾</span>
+              </button>
+
+              <div id="examplesMenu" class="dropdown-menu" role="listbox" aria-label="Exemplos de código">
+                <button type="button" class="dropdown-item" onclick="selectExample('ex1')">
+                  <span class="item-title">Precedência e Associatividade</span>
+                  <span class="item-tag tag-valid">Válido</span>
+                </button>
+                <button type="button" class="dropdown-item" onclick="selectExample('ex2')">
+                  <span class="item-title">Condicional (if/else) e Laço (while)</span>
+                  <span class="item-tag tag-valid">Válido</span>
+                </button>
+                <button type="button" class="dropdown-item" onclick="selectExample('ex3')">
+                  <span class="item-title">Declarações e Tipos ETAC</span>
+                  <span class="item-tag tag-valid">Válido</span>
+                </button>
+                <div class="dropdown-divider"></div>
+                <button type="button" class="dropdown-item" onclick="selectExample('ex4')">
+                  <span class="item-title">Erro Léxico Imposto (@ e #)</span>
+                  <span class="item-tag tag-error">Erro Léxico</span>
+                </button>
+                <button type="button" class="dropdown-item" onclick="selectExample('ex5')">
+                  <span class="item-title">Erro Sintático (Falta ponto e vírgula)</span>
+                  <span class="item-tag tag-error">Erro Sintático</span>
+                </button>
+                <button type="button" class="dropdown-item" onclick="selectExample('ex6')">
+                  <span class="item-title">Erro Sintático (else sem if)</span>
+                  <span class="item-tag tag-error">Erro Sintático</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Canto inferior direito: Botão Executar -->
+            <button id="btnAnalyze" type="button" class="btn-primary btn-animated" onclick="analyzeCode()">
+              <span class="btn-icon">▶</span>
+              <span>Executar</span>
+            </button>
+          </div>
         </div>
-        <div class="header-right">
-          <span class="status-indicator" id="statusIndicator"></span>
-          <span class="status-text" id="statusText">Aguardando...</span>
-        </div>
-      </div>
-      
-      <div class="card-body">
-        <textarea id="codeInput" placeholder="Escreva seu código Mini-C aqui..." spellcheck="false"></textarea>
-      </div>
 
-      <div class="card-footer" style="display: flex; justify-content: space-between; align-items: center;">
-        <label style="font-size: 0.9rem; color: var(--text-muted); cursor: pointer;">
-          <input type="checkbox" id="stepByStepCheck"> 
-          ✨ Animação Léxica
-        </label>
-        <button id="btnAnalyze" onclick="analyzeCode()">Executar Compilação</button>
-      </div>
-    </main>
+        <!-- Bloco de Erros (aparece abaixo do bloco de código quando há falhas) -->
+        <section id="errorPanel" class="error-panel" aria-live="polite">
+          <div class="error-panel-header">
+            <div class="error-title-group">
+              <span class="error-icon">!</span>
+              <h3 id="errorPanelTitle">Erros encontrados na compilação</h3>
+            </div>
+            <span class="error-count-badge" id="errorCountBadge">0</span>
+          </div>
+          <div id="errorList" class="error-list"></div>
+        </section>
+      </section>
 
-    <!-- Erros Léxicos e Sintáticos -->
-    <section id="errorSection" class="results-section hidden error-section">
-      <h3>🚨 Erros Encontrados</h3>
-      <div id="errorConsole"></div>
-    </section>
+      <!-- Coluna Direita (aparece animada à direita com abas de funções) -->
+      <section class="right-column" id="rightColumn" aria-label="Painel de Resultados">
+        <div class="results-card" id="resultsPanel">
+          <!-- Abas de Funções -->
+          <div class="tabs-bar" role="tablist" id="tabsBar">
+            <button
+              type="button"
+              class="tab-btn active btn-animated"
+              data-tab="tokens"
+              role="tab"
+              aria-selected="true"
+              onclick="switchTab('tokens')"
+            >
+              Tokens <span class="tab-badge" id="tabTokensBadge">0</span>
+            </button>
+            <button
+              type="button"
+              class="tab-btn btn-animated"
+              data-tab="ast"
+              role="tab"
+              aria-selected="false"
+              onclick="switchTab('ast')"
+            >
+              Árvore AST <span class="tab-badge" id="tabAstBadge">—</span>
+            </button>
+          </div>
 
-    <!-- Árvore Sintática (AST) -->
-    <section id="astSection" class="results-section hidden">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-        <h3>Árvore Sintática Abstrata (AST)</h3>
-        <span class="badge" style="background: var(--success); color: #fff; border-color: var(--success);">Sintaxe Válida</span>
-      </div>
-      <div class="table-responsive">
-        <ul id="astContainer" class="tree-container"></ul>
-      </div>
-    </section>
+          <!-- Status Geral da Análise -->
+          <div id="resultStatusBanner" class="status-banner hidden"></div>
 
-    <!-- Tokens -->
-    <section id="tokenSection" class="results-section hidden">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-        <h3>Tabela de Tokens (Scanner)</h3>
-        <span id="tokenCount" class="badge"></span>
-      </div>
-      <div class="table-responsive">
-        <table>
-          <thead>
-            <tr>
-              <th>Linha</th>
-              <th>Coluna</th>
-              <th>Tipo (Categoria)</th>
-              <th>Lexema (Valor)</th>
-            </tr>
-          </thead>
-          <tbody id="tokenTableBody"></tbody>
-        </table>
-      </div>
-    </section>
+          <!-- Conteúdo da Aba 1: Tokens (executada automaticamente) -->
+          <div class="tab-pane active" id="pane-tokens" role="tabpanel">
+            <div class="empty-state" id="tokensEmptyState">
+              <div class="empty-icon">⌨️</div>
+              <p class="empty-title">Digite o seu código antes</p>
+              <p class="empty-desc">Escreva instruções Mini-C no editor à esquerda ou selecione um item em <strong>Exemplos</strong> e clique em <strong>Executar</strong>.</p>
+            </div>
 
-    <footer>
+            <div id="tokensContent" class="pane-content hidden">
+              <!-- Contagem por categoria -->
+              <div class="category-summary" id="categorySummary"></div>
+
+              <!-- Controles de Navegação Passo a Passo -->
+              <div class="step-toolbar">
+                <div class="step-buttons">
+                  <button type="button" id="btnStepPrev" class="btn-tool btn-animated" onclick="stepToken(-1)" disabled>
+                    ◀ Anterior
+                  </button>
+                  <button type="button" id="btnStepNext" class="btn-tool btn-tool-primary btn-animated" onclick="stepToken(1)">
+                    Próximo ▶
+                  </button>
+                  <button type="button" id="btnStepReset" class="btn-tool btn-animated" onclick="resetTokenStep()">
+                    Ver todos
+                  </button>
+                </div>
+                <span class="step-indicator" id="stepIndicator">Todos os tokens</span>
+              </div>
+
+              <!-- Info do token ativo no passo a passo -->
+              <div id="activeTokenInfo" class="active-token-bar hidden"></div>
+
+              <!-- Código com lexemas coloridos -->
+              <div class="subpanel-label">Código com lexemas coloridos (clique em um lexema para inspecionar)</div>
+              <pre id="coloredCodeView" class="colored-code-view"></pre>
+
+              <!-- Tabela de Tokens -->
+              <div class="subpanel-label">Tabela de Tokens</div>
+              <div class="table-responsive">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Linha</th>
+                      <th>Coluna</th>
+                      <th>Categoria</th>
+                      <th>Lexema</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tokenTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Conteúdo da Aba 2: Árvore AST -->
+          <div class="tab-pane" id="pane-ast" role="tabpanel">
+            <div class="empty-state" id="astEmptyState">
+              <div class="empty-icon">🌿</div>
+              <p class="empty-title" id="astEmptyTitle">Digite o seu código antes</p>
+              <p class="empty-desc" id="astEmptyDesc">A Árvore Sintática Abstrata será exibida aqui quando o código não possuir erros léxicos nem sintáticos.</p>
+            </div>
+
+            <div id="astContent" class="pane-content hidden">
+              <!-- Barra de Ferramentas da AST -->
+              <div class="ast-toolbar">
+                <div class="ast-toolbar-group">
+                  <button type="button" id="btnAstExpandAll" class="btn-tool btn-animated" onclick="expandAllAst()">
+                    Expandir tudo
+                  </button>
+                  <button type="button" id="btnAstCollapseAll" class="btn-tool btn-animated" onclick="collapseAllAst()">
+                    Recolher tudo
+                  </button>
+                </div>
+                <div class="ast-toolbar-group">
+                  <button type="button" id="btnAstToggleView" class="btn-tool btn-animated" onclick="toggleAstViewMode()">
+                    Visão textual
+                  </button>
+                  <button type="button" id="btnAstExportJson" class="btn-tool btn-tool-primary btn-animated" onclick="exportAstJson()">
+                    ⬇ Exportar JSON
+                  </button>
+                </div>
+              </div>
+
+              <!-- Inspetor do Nó Selecionado (Regra EBNF + Destaque do Código) -->
+              <div id="astNodeInspector" class="ast-inspector">
+                <div class="inspector-placeholder" id="inspectorPlaceholder">
+                  Clique em qualquer nó da árvore abaixo para destacar o trecho correspondente no código e visualizar a regra gramatical EBNF.
+                </div>
+                <div id="inspectorDetails" class="inspector-details hidden">
+                  <div class="inspector-top">
+                    <span class="inspector-type" id="inspectorNodeType"></span>
+                    <span class="inspector-pos" id="inspectorNodePos"></span>
+                  </div>
+                  <div class="inspector-rule">
+                    <strong>Regra EBNF:</strong> <code id="inspectorNodeRule"></code>
+                  </div>
+                  <div class="inspector-attrs hidden" id="inspectorNodeAttrs"></div>
+                  <div class="inspector-snippet-label">Trecho correspondente no código:</div>
+                  <pre class="inspector-snippet" id="inspectorCodeSnippet"></pre>
+                </div>
+              </div>
+
+              <!-- Visão Árvore Navegável -->
+              <div id="astTreeWrapper" class="ast-scroll">
+                <ul id="astContainer" class="tree-container"></ul>
+              </div>
+
+              <!-- Visão Textual da AST -->
+              <div id="astTextWrapper" class="ast-scroll hidden">
+                <pre id="astTextOutput" class="ast-text-output"></pre>
+              </div>
+            </div>
+          </div>
+
+    <footer class="app-footer">
       <p>Disciplina de Compiladores &bull; TAC to Stack Playground</p>
     </footer>
   </div>
+
+  <!-- Overlay do Tutorial Guiado ("Como utilizar") -->
+  <div id="tourLayer" class="tour-layer hidden" aria-modal="true" role="dialog">
+    <div id="tourBackdrop" class="tour-backdrop"></div>
+    <div id="tourSpotlight" class="tour-spotlight hidden"></div>
+
+    <div id="tourTooltip" class="tour-tooltip">
+      <div id="tourArrow" class="tour-arrow hidden" aria-hidden="true"></div>
+
+      <div class="tour-header">
+        <span id="tourStepCounter" class="tour-step-badge">1 / 6</span>
+        <button type="button" id="btnTourSkip" class="btn-close-panel" onclick="endTutorialTour()" aria-label="Encerrar tutorial">&times;</button>
+      </div>
+
+      <h3 id="tourTitle" class="tour-title"></h3>
+      <p id="tourText" class="tour-text"></p>
+
+      <div class="tour-footer">
+        <button type="button" id="btnTourPrev" class="btn-tool btn-animated" onclick="moveTutorialStep(-1)">
+          ◀ Anterior
+        </button>
+        <button type="button" id="btnTourNext" class="btn-primary btn-animated tour-next-btn" onclick="moveTutorialStep(1)">
+          Avançar ▶
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script src="script.js"></script>
 </body>
 </html>

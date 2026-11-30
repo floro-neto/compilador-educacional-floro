@@ -87,3 +87,61 @@ A execução confirmou que os testes de regressão (Etapas 2 e 3) continuam inta
 1. A Árvore Sintática Abstrata (AST) é gerada corretamente para códigos válidos.
 2. Erros sintáticos (como a falta de ponto e vírgula) são capturados e reportados com mensagens didáticas baseadas na gramática.
 3. Erros léxicos abortam a execução sintática, evitando a geração de árvores corrompidas.
+
+## Registro de Testes — Etapa 5 (Análise Semântica e Diferenciais Didáticos)
+
+**Data:** 29/11/2026  
+**Branch:** `etapa-5-semantica`  
+**Ambiente:** Docker Compose (`backend` Python 3.11 / FastAPI + `frontend` Nginx Alpine)
+
+### 1. Comando Executado (Backend — Pytest)
+
+```powershell
+docker compose up --build -d backend
+docker compose exec backend pytest app/test_main.py -v
+```
+
+### 2. Resultado Obtido (25/25 Aprovados em 0.69s)
+
+| # | Teste | Categoria | Resultado |
+| :-: | :--- | :--- | :-: |
+| 1 | `test_hello_endpoint` | Regressão (Etapa 2) | PASSED |
+| 2 | `test_analyze_empty_code` | Regressão (Etapa 2) | PASSED |
+| 3 | `test_scanner_palavras_reservadas` | Regressão (Etapa 3) | PASSED |
+| 4 | `test_parser_declaracao_valida` | Regressão (Etapa 4) | PASSED |
+| 5 | `test_parser_erro_sintatico_ponto_virgula` | Regressão (Etapa 4) | PASSED |
+| 6 | `test_parser_rejeita_com_erro_lexico` | Regressão (Etapa 4) | PASSED |
+| 7 | `test_parser_precedencia_aritmetica` | Regressão (Etapa 4) | PASSED |
+| 8 | `test_parser_associatividade_esquerda` | Regressão (Etapa 4) | PASSED |
+| 9 | `test_parser_parenteses_alteram_precedencia` | Regressão (Etapa 4) | PASSED |
+| 10 | `test_parser_estruturas_controle_e_posicoes` | Regressão (Etapa 4) | PASSED |
+| 11 | `test_parser_erros_didaticos_variados` | Regressão (Etapa 4) | PASSED |
+| 12 | `test_parser_apenas_comentarios` | Regressão + Semântica (borda) | PASSED |
+| 13 | `test_semantico_programa_valido_completo` | Semântica (positivo) | PASSED |
+| 14 | `test_semantico_identificador_nao_declarado_atribuicao` | Semântica (negativo) | PASSED |
+| 15 | `test_semantico_identificador_nao_declarado_sem_cascata` | Semântica (anti-cascata) | PASSED |
+| 16 | `test_semantico_redeclaracao_mesmo_escopo` | Semântica (negativo) | PASSED |
+| 17 | `test_semantico_tipo_incompativel_float_para_int` | Semântica (negativo) | PASSED |
+| 18 | `test_semantico_tipo_incompativel_bool_e_numerico` | Semântica (negativo) | PASSED |
+| 19 | `test_semantico_operandos_aritmeticos_invalidos` | Semântica (negativo) | PASSED |
+| 20 | `test_semantico_operandos_relacionais_invalidos_e_validos` | Semântica (positivo/negativo) | PASSED |
+| 21 | `test_semantico_condicao_nao_booleana_if_e_while` | Semântica (negativo) | PASSED |
+| 22 | `test_semantico_variavel_nao_inicializada_e_inicializacao_posterior` | Semântica (positivo/negativo) | PASSED |
+| 23 | `test_semantico_escopo_fechado_e_sombreamento` | Semântica (escopos) | PASSED |
+| 24 | `test_semantico_nao_executa_com_erro_lexico_ou_sintatico` | Integração / Bloqueio | PASSED |
+| 25 | `test_consistencia_tokens_ast_e_tabela_simbolos` | Consistência entre visões | PASSED |
+
+### 3. Incidentes Detectados e Correções Aplicadas
+
+1. **Cache de imagem Docker ao rodar o Pytest:** na primeira execução pós-criação dos testes semânticos, o contêiner ainda executou apenas os 12 testes antigos. Corrigido com `docker compose up --build -d backend`, passando para `25 passed`.
+2. **Alinhamento do *spotlight* do Tutorial Guiado:** o destaque deslocava durante a animação de deslizamento do editor. Corrigido movendo o overlay diretamente para `document.body` e rastreando coordenadas em tempo real via `requestAnimationFrame` com travamento nos limites da viewport.
+3. **Coerência do texto do passo 8/8 do Tutorial Guiado:** atualizado para refletir o novo Hub Dual (Modo Teórico + Modo Mágico em 8 etapas) no botão **🪄 Sobre compiladores**.
+
+### 4. Validação Manual de Interface e Fluxo Dinâmico
+
+- **Entrada inédita (não presente nos exemplos):** testado programa com `i32`, `f64`, `bool`, sombreamento em `while`, condição não booleana, `float → int`, variável não inicializada, soma `int + bool` e identificador inexistente — confirmando geração dinâmica de 5 diagnósticos semânticos distintos e tabela parcial com 2 escopos.
+- **Diferenciação visual de erros:** confirmada distinção por ícone + rótulo + cor (**`✖` Erro Léxico**, **`▲` Erro Sintático**, **`◆` Erro Semântico**) nos temas Escuro e Claro, além de destaque no editor ao clicar em erros/símbolos e salto para o nó na AST.
+- **Animações e modos didáticos:** validados o reposicionamento FLIP do botão **✨ Como utilizar** para o topo esquerdo, o tour em 8 etapas sem resetar o código, o dropdown dual com reset automático para as duas opções e o modal do Modo Mágico (8 etapas + interações + fechamento via `×`, backdrop e `Esc`).
+- [ ] **Validação em instalação limpa (Docker):** executar `docker compose down -v --rmi local` → `docker compose build --no-cache` → `docker compose up -d` → `pytest` e marcar como `[x]` após concluir.
+
+---

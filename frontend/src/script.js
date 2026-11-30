@@ -3,10 +3,12 @@ const API_BASE = "http://localhost:8000";
 const examples = {
   ex1: `// Precedência e associatividade aritmética\nint resultado = 10 + 5 * 2;\nint assoc = 20 - 5 - 3;\nint paren = (10 + 5) * 2;`,
   ex2: `// Estruturas de controle: while + if/else + return\nint i = 0;\nwhile (i < 10) {\n  if (i == 5) {\n    return i;\n  } else {\n    i = i + 1;\n  }\n}`,
-  ex3: `// Declarações e tipos ETAC\nint base = 10;\nfloat altura = 5.5;\ni32 contador = 0;\nf64 taxa = 2.75;`,
+  ex3: `// Escopos, sombreamento e mapeamento Mini-C -> ETAC\nint x = 10;\nfloat media = x + 2.5;\nbool dentro = x < 20;\n{\n  float x = 3.5;\n  float dobro = x * 2;\n}`,
   ex4: `// Erro léxico imposto (@ e # não pertencem ao alfabeto)\nint @taxa = 10;\nfloat valor# = 3.5;`,
   ex5: `// Erro sintático imposto (falta ';' na primeira linha)\nint numero = 10\nint dobro = numero * 2;`,
-  ex6: `// Erro sintático imposto ('else' sem 'if')\nelse {\n  int x = 1;\n}`
+  ex6: `// Erro semântico: variável não declarada e redeclaração\nint x = 10;\ntotal = x + 5;\nint x = 20;`,
+  ex7: `// Erro semântico: float -> int e condição não booleana\nint inteiro = 3.14;\nint contador = 1;\nif (contador + 2) {\n  contador = 0;\n}`,
+  ex8: `// Erro semântico: leitura antes de inicializar e variável fora de escopo\nint valor;\nint copia = valor + 1;\n{\n  int interno = 5;\n}\nint fora = interno;`
 };
 
 // Estado global da aplicação
@@ -70,13 +72,38 @@ function toggleTheme() {
   applyTheme(current === "dark" ? "light" : "dark");
 }
 
-// --- PAINEL "SOBRE COMPILADORES" ---
+// --- PAINEL "SOBRE COMPILADORES" (OPÇÕES + MODO TEÓRICO) ---
+function showAboutMenu() {
+  const panel = document.getElementById("aboutPanel");
+  const menuView = document.getElementById("aboutMenuView");
+  const theoryView = document.getElementById("aboutTheoryView");
+  if (!panel || !menuView || !theoryView) return;
+
+  panel.classList.remove("theory-expanded");
+  menuView.classList.remove("hidden");
+  theoryView.classList.add("hidden");
+}
+
+function showAboutTheory() {
+  const panel = document.getElementById("aboutPanel");
+  const menuView = document.getElementById("aboutMenuView");
+  const theoryView = document.getElementById("aboutTheoryView");
+  if (!panel || !menuView || !theoryView) return;
+
+  panel.classList.add("theory-expanded");
+  menuView.classList.add("hidden");
+  theoryView.classList.remove("hidden");
+  panel.scrollTop = 0;
+}
+
 function toggleAboutPanel(event) {
   if (event) event.stopPropagation();
   const panel = document.getElementById("aboutPanel");
   const btn = document.getElementById("btnAboutCompilers");
   pulseButton(btn);
   const willOpen = !panel.classList.contains("open");
+  // Sempre retorna às duas opções ao abrir ou fechar
+  showAboutMenu();
   panel.classList.toggle("open", willOpen);
   panel.setAttribute("aria-hidden", String(!willOpen));
   btn.setAttribute("aria-expanded", String(willOpen));
@@ -85,9 +112,11 @@ function toggleAboutPanel(event) {
 function closeAboutPanel() {
   const panel = document.getElementById("aboutPanel");
   const btn = document.getElementById("btnAboutCompilers");
+  if (!panel || !btn) return;
   panel.classList.remove("open");
   panel.setAttribute("aria-hidden", "true");
   btn.setAttribute("aria-expanded", "false");
+  showAboutMenu();
 }
 
 // --- DROPDOWN ANIMADO DE EXEMPLOS ---
@@ -114,6 +143,7 @@ function selectExample(key) {
   updateCharCounter();
   clearEditorHighlightBadge();
   closeExamplesDropdown();
+  dockHowToButton();
   textarea.focus();
 }
 
@@ -123,6 +153,62 @@ function expandWorkspace() {
   isWorkspaceExpanded = true;
   document.getElementById("workspace").classList.add("expanded");
   document.getElementById("heroHeader").classList.add("compact");
+}
+
+let isHowToDocked = false;
+
+function dockHowToButton() {
+  if (isHowToDocked) return;
+  const btn = document.getElementById("btnHowToUse");
+  const topLeft = document.querySelector(".top-left");
+  const heroActions = document.getElementById("heroActions");
+  if (!btn || !topLeft) return;
+
+  isHowToDocked = true;
+
+  // FIRST: captura posição original no centro antes de mover no DOM
+  const firstRect = btn.getBoundingClientRect();
+
+  // Move para o topo esquerdo (à direita do status online)
+  btn.classList.add("docked");
+  topLeft.appendChild(btn);
+  if (heroActions) {
+    heroActions.classList.add("docked-out");
+  }
+
+  // Se o botão já não estava visível, acopla direto sem animação
+  if (firstRect.width === 0 || firstRect.height === 0) return;
+
+  // LAST: captura a nova posição dentro da barra superior
+  const lastRect = btn.getBoundingClientRect();
+
+  // INVERT: desloca visualmente de volta à posição inicial
+  const deltaX = firstRect.left - lastRect.left;
+  const deltaY = firstRect.top - lastRect.top;
+  const scaleX = lastRect.width > 0 ? firstRect.width / lastRect.width : 1;
+  const scaleY = lastRect.height > 0 ? firstRect.height / lastRect.height : 1;
+
+  btn.style.transition = "none";
+  btn.style.transformOrigin = "top left";
+  btn.style.zIndex = "1500";
+  btn.style.transform = `translate(${deltaX}px, ${deltaY}px) scale(${scaleX}, ${scaleY})`;
+
+  void btn.offsetWidth;
+
+  // PLAY: sobe suavemente até o topo esquerdo
+  requestAnimationFrame(() => {
+    btn.style.transition = "transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)";
+    btn.style.transform = "translate(0, 0) scale(1, 1)";
+
+    const cleanup = () => {
+      btn.style.transition = "";
+      btn.style.transform = "";
+      btn.style.transformOrigin = "";
+      btn.style.zIndex = "";
+      btn.removeEventListener("transitionend", cleanup);
+    };
+    btn.addEventListener("transitionend", cleanup);
+  });
 }
 
 // --- ABAS DE FUNÇÕES ---
@@ -138,19 +224,52 @@ function switchTab(tabName) {
   });
 }
 
-function showEmptyTabsState() {
+function showEmptyTabsState(hasTypedCode = false) {
   document.getElementById("resultStatusBanner").classList.add("hidden");
+
+  const tokTitle = document.querySelector("#tokensEmptyState .empty-title");
+  const tokDesc = document.querySelector("#tokensEmptyState .empty-desc");
+  const astTitle = document.getElementById("astEmptyTitle");
+  const astDesc = document.getElementById("astEmptyDesc");
+  const symTitle = document.getElementById("symbolsEmptyTitle");
+  const symDesc = document.getElementById("symbolsEmptyDesc");
+
+  if (hasTypedCode) {
+    if (tokTitle) tokTitle.textContent = "Código pronto para análise";
+    if (tokDesc) {
+      tokDesc.innerHTML =
+        "Clique em <strong>Executar</strong> no canto inferior direito do editor para visualizar os tokens.";
+    }
+    astTitle.textContent = "Código pronto para análise";
+    astDesc.textContent =
+      "Clique em Executar para construir e navegar pela Árvore Sintática Abstrata.";
+    symTitle.textContent = "Código pronto para análise";
+    symDesc.textContent =
+      "Clique em Executar para gerar a tabela de símbolos organizada por escopo.";
+  } else {
+    if (tokTitle) tokTitle.textContent = "Digite o seu código antes";
+    if (tokDesc) {
+      tokDesc.innerHTML =
+        "Escreva instruções Mini-C no editor à esquerda ou selecione um item em <strong>Exemplos</strong> e clique em <strong>Executar</strong>.";
+    }
+    astTitle.textContent = "Digite o seu código antes";
+    astDesc.textContent =
+      "A Árvore Sintática Abstrata será exibida aqui quando o código não possuir erros léxicos nem sintáticos.";
+    symTitle.textContent = "Digite o seu código antes";
+    symDesc.textContent =
+      "A tabela de símbolos organizada por escopo aparecerá aqui após a análise semântica.";
+  }
+
   document.getElementById("tokensEmptyState").classList.remove("hidden");
   document.getElementById("tokensContent").classList.add("hidden");
-
-  document.getElementById("astEmptyTitle").textContent = "Digite o seu código antes";
-  document.getElementById("astEmptyDesc").textContent =
-    "A Árvore Sintática Abstrata será exibida aqui quando o código não possuir erros léxicos nem sintáticos.";
   document.getElementById("astEmptyState").classList.remove("hidden");
   document.getElementById("astContent").classList.add("hidden");
+  document.getElementById("symbolsEmptyState").classList.remove("hidden");
+  document.getElementById("symbolsContent").classList.add("hidden");
 
   document.getElementById("tabTokensBadge").textContent = "0";
   document.getElementById("tabAstBadge").textContent = "—";
+  document.getElementById("tabSymbolsBadge").textContent = "0";
   switchTab("tokens");
 }
 
@@ -198,7 +317,6 @@ function highlightRangeInEditor(startOffset, endOffset, labelText) {
   textarea.focus({ preventScroll: true });
   textarea.setSelectionRange(safeStart, safeEnd);
 
-  // Rola o editor até a linha aproximada do trecho
   const linesBefore = textarea.value.slice(0, safeStart).split("\n").length - 1;
   const lineHeight = 24;
   textarea.scrollTop = Math.max(0, linesBefore * lineHeight - textarea.clientHeight / 3);
@@ -214,18 +332,63 @@ function highlightRangeInEditor(startOffset, endOffset, labelText) {
   }
 }
 
-// --- ERROS ABAIXO DO EDITOR ---
+function highlightSpanFromLines(linhaIni, colIni, linhaFim, colFim, labelText, fallbackLength = 1) {
+  const code = lastAnalyzedCode || document.getElementById("codeInput").value.replace(/\r\n/g, "\n");
+  if (!code) return;
+  const offsets = buildLineOffsets(code);
+  const start = lineColToOffset(offsets, code.length, linhaIni || 1, colIni || 1);
+  let end;
+  if (linhaFim && colFim) {
+    end = Math.min(code.length, lineColToOffset(offsets, code.length, linhaFim, colFim) + 1);
+  } else {
+    end = Math.min(code.length, start + Math.max(1, fallbackLength));
+  }
+  highlightRangeInEditor(start, Math.max(start + 1, end), labelText);
+}
+
+// ===================================================================
+// BLOCO DE ERROS ABAIXO DO EDITOR (LÉXICO / SINTÁTICO / SEMÂNTICO)
+// ===================================================================
+
+const ERROR_PHASE_META = {
+  lexico: {
+    icon: "✖",
+    label: "Erro Léxico",
+    headerTitle: "Erros Léxicos encontrados (Scanner)",
+    cardClass: "error-lexico",
+    pillClass: "kind-lexico",
+    panelClass: "phase-lexico"
+  },
+  sintatico: {
+    icon: "▲",
+    label: "Erro Sintático",
+    headerTitle: "Erro Sintático encontrado (Parser)",
+    cardClass: "error-sintatico",
+    pillClass: "kind-sintatico",
+    panelClass: "phase-sintatico"
+  },
+  semantico: {
+    icon: "◆",
+    label: "Erro Semântico",
+    headerTitle: "Erros Semânticos encontrados (Análise Semântica)",
+    cardClass: "error-semantico",
+    pillClass: "kind-semantico",
+    panelClass: "phase-semantico"
+  }
+};
+
 function clearErrors() {
   const panel = document.getElementById("errorPanel");
-  panel.classList.remove("visible");
+  panel.className = "error-panel";
   document.getElementById("errorList").innerHTML = "";
   document.getElementById("errorCountBadge").textContent = "0";
 }
 
-function renderErrors(errosLexicos, errosSintaticos) {
+function renderErrors(errosLexicos, errosSintaticos, errosSemanticos) {
   const todos = [
-    ...(errosLexicos || []).map((e) => ({ ...e, origem: "Erro Léxico" })),
-    ...(errosSintaticos || []).map((e) => ({ ...e, origem: "Erro Sintático" }))
+    ...(errosLexicos || []).map((e) => ({ ...e, categoria: "lexico" })),
+    ...(errosSintaticos || []).map((e) => ({ ...e, categoria: "sintatico" })),
+    ...(errosSemanticos || []).map((e) => ({ ...e, categoria: "semantico" }))
   ];
 
   if (todos.length === 0) {
@@ -233,27 +396,89 @@ function renderErrors(errosLexicos, errosSintaticos) {
     return;
   }
 
+  const faseDominante = todos[0].categoria;
+  const metaDominante = ERROR_PHASE_META[faseDominante];
+  const panel = document.getElementById("errorPanel");
+  panel.className = `error-panel visible ${metaDominante.panelClass}`;
+  document.getElementById("errorPanelTitle").textContent = metaDominante.headerTitle;
+  document.getElementById("errorCountBadge").textContent = String(todos.length);
+
+  const iconEl = panel.querySelector(".error-icon");
+  if (iconEl) iconEl.textContent = metaDominante.icon;
+
   const list = document.getElementById("errorList");
   list.innerHTML = "";
 
+  const astDisponivel = Boolean(lastAnalysisData?.sintatico?.sucesso && lastAnalysisData?.sintatico?.ast);
+
   todos.forEach((err) => {
+    const meta = ERROR_PHASE_META[err.categoria];
+    const regraTexto = err.regra || err.regra_ebnf || "";
+    const regraTitulo = err.categoria === "semantico" ? "Regra violada" : "Regra";
+
     const card = document.createElement("article");
-    card.className = "error-card";
+    card.className = `error-card ${meta.cardClass}`;
+    card.title = "Clique para destacar este trecho no editor de código";
+
     card.innerHTML = `
       <div class="error-card-top">
-        <span class="error-kind">${escapeHtml(err.origem)}</span>
-        <span class="error-loc">Linha ${escapeHtml(err.linha)}, Coluna ${escapeHtml(err.coluna)}</span>
+        <span class="error-kind-pill ${meta.pillClass}">
+          <span aria-hidden="true">${meta.icon}</span>
+          <span>${escapeHtml(meta.label)}</span>
+        </span>
+        <div class="error-card-meta">
+          ${err.noAst ? `<span class="error-ast-badge">Nó AST: ${escapeHtml(err.noAst)}</span>` : ""}
+          <span class="error-loc">Linha ${escapeHtml(err.linha)}, Coluna ${escapeHtml(err.coluna)}</span>
+        </div>
       </div>
       <div class="error-msg">${escapeHtml(err.mensagem)}</div>
       ${err.explicacao ? `<div class="error-detail"><strong>Explicação:</strong> ${escapeHtml(err.explicacao)}</div>` : ""}
-      ${err.regra_ebnf ? `<div class="error-rule"><strong>Regra:</strong> ${escapeHtml(err.regra_ebnf)}</div>` : ""}
+      ${regraTexto ? `<div class="error-rule"><strong>${regraTitulo}:</strong> ${escapeHtml(regraTexto)}</div>` : ""}
       ${err.solucao ? `<div class="error-solution"><strong>Possível solução:</strong> ${escapeHtml(err.solucao)}</div>` : ""}
+      <div class="error-card-actions">
+        <button type="button" class="btn-mini-link btn-highlight-err">Destacar no código</button>
+        ${err.noAst && astDisponivel ? `<button type="button" class="btn-mini-link btn-jump-ast">Ver nó na AST</button>` : ""}
+      </div>
     `;
+
+    const highlightErr = () => {
+      const tokenLen =
+        err.lexema && err.lexema !== "Fim de Arquivo (EOF)"
+          ? String(err.lexema).length
+          : err.encontrado && err.encontrado !== "Fim de Arquivo (EOF)"
+            ? String(err.encontrado).length
+            : 1;
+
+      highlightSpanFromLines(
+        err.linha,
+        err.coluna,
+        err.linhaFim,
+        err.colunaFim,
+        `${meta.label} (L${err.linha}:C${err.coluna})`,
+        tokenLen
+      );
+    };
+
+    card.addEventListener("click", highlightErr);
+
+    const btnHighlight = card.querySelector(".btn-highlight-err");
+    if (btnHighlight) {
+      btnHighlight.addEventListener("click", (e) => {
+        e.stopPropagation();
+        highlightErr();
+      });
+    }
+
+    const btnJumpAst = card.querySelector(".btn-jump-ast");
+    if (btnJumpAst) {
+      btnJumpAst.addEventListener("click", (e) => {
+        e.stopPropagation();
+        focusAstNodeByLocation(err.noAst, err.linha, err.coluna);
+      });
+    }
+
     list.appendChild(card);
   });
-
-  document.getElementById("errorCountBadge").textContent = String(todos.length);
-  document.getElementById("errorPanel").classList.add("visible");
 }
 
 function setStatusBanner(type, message) {
@@ -311,7 +536,6 @@ function renderTokensPanel(lexico, code) {
   document.getElementById("tokensEmptyState").classList.add("hidden");
   document.getElementById("tokensContent").classList.remove("hidden");
 
-  // Badges de contagem por categoria
   const summary = document.getElementById("categorySummary");
   summary.innerHTML = Object.entries(contagem)
     .map(
@@ -320,10 +544,8 @@ function renderTokensPanel(lexico, code) {
     )
     .join("");
 
-  // Código com lexemas coloridos
   renderColoredCode(code, tokens);
 
-  // Tabela de tokens clicável
   const tbody = document.getElementById("tokenTableBody");
   tbody.innerHTML = tokens
     .map(
@@ -388,7 +610,6 @@ function syncTokenStepUI(shouldScroll = false) {
     infoBar.innerHTML = `Token #${activeTokenStep + 1}: <strong>${escapeHtml(tok.tipo)}</strong> &rarr; <code>${escapeHtml(tok.lexema)}</code> (Linha ${tok.linha}, Coluna ${tok.coluna})`;
   }
 
-  // Sincroniza lexemas no código colorido
   document.querySelectorAll("#coloredCodeView .code-tok").forEach((el) => {
     const idx = Number(el.dataset.tokenIndex);
     el.classList.toggle("tok-active", activeTokenStep !== -1 && idx === activeTokenStep);
@@ -398,7 +619,6 @@ function syncTokenStepUI(shouldScroll = false) {
     }
   });
 
-  // Sincroniza linhas da tabela
   document.querySelectorAll("#tokenTableBody tr").forEach((tr) => {
     const idx = Number(tr.dataset.tokenIndex);
     tr.classList.toggle("row-active", activeTokenStep !== -1 && idx === activeTokenStep);
@@ -468,10 +688,15 @@ function buildAstDom(node) {
 }
 
 function buildAstAscii(node, prefix = "", isLast = true, isRoot = true) {
-  const attrs = node.atributos && Object.keys(node.atributos).length > 0
-    ? ` (${Object.entries(node.atributos).map(([k, v]) => `${k}: ${v}`).join(", ")})`
+  const attrs =
+    node.atributos && Object.keys(node.atributos).length > 0
+      ? ` (${Object.entries(node.atributos)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(", ")})`
+      : "";
+  const pos = node.linha
+    ? ` [L${node.linha}:C${node.coluna}-L${node.linhaFim || node.linha}:C${node.colunaFim || node.coluna}]`
     : "";
-  const pos = node.linha ? ` [L${node.linha}:C${node.coluna}-L${node.linhaFim || node.linha}:C${node.colunaFim || node.coluna}]` : "";
   const connector = isRoot ? "" : isLast ? "└── " : "├── ";
   let output = `${prefix}${connector}${node.tipo}${attrs}${pos}\n`;
 
@@ -536,7 +761,6 @@ function selectAstNode(nodeId, labelEl) {
   const linhaFim = node.linhaFim || linhaIni;
   const colFim = node.colunaFim || colIni;
 
-  // Atualiza painel inspetor com regra EBNF e trecho destacado
   document.getElementById("inspectorPlaceholder").classList.add("hidden");
   document.getElementById("inspectorDetails").classList.remove("hidden");
   document.getElementById("inspectorNodeType").textContent = node.tipo;
@@ -552,13 +776,11 @@ function selectAstNode(nodeId, labelEl) {
     attrsEl.classList.add("hidden");
   }
 
-  // Calcula offsets no código analisado para destaque duplo (no inspetor e no editor)
   const code = lastAnalyzedCode;
   const offsets = buildLineOffsets(code);
   const start = lineColToOffset(offsets, code.length, linhaIni, colIni);
   const end = Math.min(code.length, lineColToOffset(offsets, code.length, linhaFim, colFim) + 1);
 
-  // Recorte contextual das linhas envolvidas no inspetor
   const snippetStart = offsets[Math.max(0, linhaIni - 1)] ?? 0;
   const nextLineIdx = linhaFim;
   const snippetEnd = nextLineIdx < offsets.length ? offsets[nextLineIdx] - 1 : code.length;
@@ -570,8 +792,57 @@ function selectAstNode(nodeId, labelEl) {
   document.getElementById("inspectorCodeSnippet").innerHTML =
     `${before}<mark class="code-highlight-mark">${highlighted || " "}</mark>${after}`;
 
-  // Destaca diretamente no editor à esquerda
   highlightRangeInEditor(start, end, `AST: ${node.tipo} (L${linhaIni}:C${colIni})`);
+}
+
+function focusAstNodeByLocation(tipoNo, linha, coluna) {
+  let matchedId = null;
+
+  // 1. Correspondência exata (tipo + linha + coluna)
+  for (const [id, node] of astNodeRegistry.entries()) {
+    if (node.tipo === tipoNo && node.linha === linha && node.coluna === coluna) {
+      matchedId = id;
+      break;
+    }
+  }
+
+  // 2. Fallback por posição exata (ex.: condição dentro de if/while)
+  if (!matchedId) {
+    for (const [id, node] of astNodeRegistry.entries()) {
+      if (node.linha === linha && node.coluna === coluna) {
+        matchedId = id;
+        break;
+      }
+    }
+  }
+
+  // 3. Fallback por tipo na mesma linha
+  if (!matchedId) {
+    for (const [id, node] of astNodeRegistry.entries()) {
+      if (node.tipo === tipoNo && node.linha === linha) {
+        matchedId = id;
+        break;
+      }
+    }
+  }
+
+  if (!matchedId) return;
+
+  switchTab("ast");
+  if (astTextMode) toggleAstViewMode();
+
+  const labelEl = document.querySelector(`.ast-node-label[data-node-id="${matchedId}"]`);
+  if (!labelEl) return;
+
+  // Expande todos os ancestrais recolhidos até o nó alvo
+  let parentLi = labelEl.closest("li");
+  while (parentLi) {
+    parentLi.classList.remove("collapsed");
+    parentLi = parentLi.parentElement ? parentLi.parentElement.closest("li") : null;
+  }
+
+  selectAstNode(matchedId, labelEl);
+  labelEl.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function expandAllAst() {
@@ -581,7 +852,6 @@ function expandAllAst() {
 
 function collapseAllAst() {
   pulseButton(document.getElementById("btnAstCollapseAll"));
-  // Mantém a raiz PROGRAMA aberta e recolhe os filhos internos para boa leitura
   document.querySelectorAll("#astContainer > li ul li").forEach((li) => {
     if (li.querySelector("ul")) li.classList.add("collapsed");
   });
@@ -612,13 +882,189 @@ function exportAstJson() {
 }
 
 // ===================================================================
-// AÇÃO PRINCIPAL: EXECUTAR COMPILAÇÃO (SCANNER + PARSER)
+// ABA 3: TABELA DE SÍMBOLOS INTERATIVA POR ESCOPO (ETAPA 5)
+// ===================================================================
+
+function renderSymbolsPanel(lexico, sintatico, semantico) {
+  const emptyState = document.getElementById("symbolsEmptyState");
+  const content = document.getElementById("symbolsContent");
+  const emptyTitle = document.getElementById("symbolsEmptyTitle");
+  const emptyDesc = document.getElementById("symbolsEmptyDesc");
+  const badge = document.getElementById("tabSymbolsBadge");
+  const warningNotice = document.getElementById("symbolsWarningNotice");
+  const summaryEl = document.getElementById("symbolsSummary");
+  const listEl = document.getElementById("symbolsScopeList");
+
+  listEl.innerHTML = "";
+  summaryEl.innerHTML = "";
+  warningNotice.classList.add("hidden");
+
+  if (!lexico.sucesso) {
+    badge.textContent = "Bloqueada";
+    emptyTitle.textContent = "Análise semântica não executada (erro léxico)";
+    emptyDesc.textContent =
+      "Corrija os erros léxicos exibidos abaixo do editor para que o parser e o analisador semântico possam construir a tabela de símbolos.";
+    emptyState.classList.remove("hidden");
+    content.classList.add("hidden");
+    return;
+  }
+
+  if (!sintatico.sucesso) {
+    badge.textContent = "Bloqueada";
+    emptyTitle.textContent = "Análise semântica não executada (erro sintático)";
+    emptyDesc.textContent =
+      "A análise semântica exige uma AST válida. Corrija o erro sintático abaixo do editor e execute novamente.";
+    emptyState.classList.remove("hidden");
+    content.classList.add("hidden");
+    return;
+  }
+
+  const simbolos = semantico?.tabelaSimbolos || [];
+  const errosSem = semantico?.erros || [];
+  badge.textContent = String(simbolos.length);
+
+  if (simbolos.length === 0) {
+    emptyTitle.textContent =
+      errosSem.length > 0 ? "Nenhum símbolo válido registrado" : "Nenhuma variável declarada";
+    emptyDesc.textContent =
+      errosSem.length > 0
+        ? "Foram encontrados erros semânticos antes de qualquer declaração válida. Consulte o painel de erros abaixo do editor."
+        : "O código foi validado sem erros, mas não contém declarações de identificadores.";
+    emptyState.classList.remove("hidden");
+    content.classList.add("hidden");
+    return;
+  }
+
+  emptyState.classList.add("hidden");
+  content.classList.remove("hidden");
+
+  if (errosSem.length > 0) {
+    warningNotice.textContent = `◆ Tabela parcial: foram detectados ${errosSem.length} erro(s) semântico(s). Consulte os diagnósticos detalhados abaixo do editor.`;
+    warningNotice.classList.remove("hidden");
+  }
+
+  // Agrupa símbolos preservando a ordem de declaração por escopo
+  const escoposMap = new Map();
+  const etacCounts = {};
+
+  simbolos.forEach((simb) => {
+    const key = `${simb.nivelEscopo ?? 0}::${simb.escopo}`;
+    if (!escoposMap.has(key)) {
+      escoposMap.set(key, {
+        nome: simb.escopo,
+        nivel: simb.nivelEscopo ?? 0,
+        itens: []
+      });
+    }
+    escoposMap.get(key).itens.push(simb);
+    etacCounts[simb.tipoEtac] = (etacCounts[simb.tipoEtac] || 0) + 1;
+  });
+
+  // Resumo superior (total, escopos e distribuição ETAC)
+  const chips = [
+    `<span class="cat-chip">Símbolos: <strong>${simbolos.length}</strong></span>`,
+    `<span class="cat-chip">Escopos: <strong>${escoposMap.size}</strong></span>`,
+    ...Object.entries(etacCounts).map(
+      ([etac, qtd]) => `<span class="cat-chip">ETAC <strong>${escapeHtml(etac)}</strong>: ${qtd}</span>`
+    )
+  ];
+  summaryEl.innerHTML = chips.join("");
+
+  // Renderiza cada grupo de escopo
+  escoposMap.forEach((grupo) => {
+    const section = document.createElement("section");
+    section.className = "scope-group";
+
+    const header = document.createElement("div");
+    header.className = "scope-group-header";
+    header.innerHTML = `
+      <span class="scope-name">${escapeHtml(grupo.nome)}</span>
+      <span class="scope-meta">
+        <span class="scope-level-badge">Nível ${grupo.nivel}</span>
+        <span>${grupo.itens.length} ${grupo.itens.length === 1 ? "símbolo" : "símbolos"}</span>
+      </span>
+    `;
+    section.appendChild(header);
+
+    const tableWrap = document.createElement("div");
+    tableWrap.className = "scope-table-wrap";
+    tableWrap.innerHTML = `
+      <table>
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th>Tipo</th>
+            <th>ETAC</th>
+            <th>Posição</th>
+            <th>Estado</th>
+            <th>AST</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    `;
+
+    const tbody = tableWrap.querySelector("tbody");
+    grupo.itens.forEach((simb) => {
+      const tr = document.createElement("tr");
+      tr.className = "symbol-row";
+      tr.title = "Clique para destacar esta declaração no editor de código";
+
+      const flagsHtml = [
+        simb.inicializado
+          ? `<span class="sym-flag flag-ok">Inicializada</span>`
+          : `<span class="sym-flag flag-warn">Não inicializada</span>`,
+        simb.usado
+          ? `<span class="sym-flag flag-ok">Usada</span>`
+          : `<span class="sym-flag flag-muted">Não usada</span>`,
+        simb.sombreia
+          ? `<span class="sym-flag flag-shadow" title="Sombreia variável declarada em ${escapeHtml(simb.sombreia)}">Sombreia ${escapeHtml(simb.sombreia)}</span>`
+          : ""
+      ].join("");
+
+      tr.innerHTML = `
+        <td><strong>${escapeHtml(simb.nome)}</strong></td>
+        <td><span class="type-PALAVRA_RESERVADA">${escapeHtml(simb.tipo)}</span></td>
+        <td><span class="etac-pill">${escapeHtml(simb.tipoEtac)}</span></td>
+        <td>L${simb.linha}:C${simb.coluna}</td>
+        <td><div class="sym-flags">${flagsHtml}</div></td>
+        <td><button type="button" class="btn-mini-link btn-sym-ast">Ver na AST</button></td>
+      `;
+
+      tr.addEventListener("click", () => {
+        document.querySelectorAll(".symbol-row.selected-symbol").forEach((r) => r.classList.remove("selected-symbol"));
+        tr.classList.add("selected-symbol");
+        highlightSpanFromLines(
+          simb.linha,
+          simb.coluna,
+          simb.linhaFim,
+          simb.colunaFim,
+          `Símbolo: ${simb.nome} (${simb.tipo} → ${simb.tipoEtac})`
+        );
+      });
+
+      tr.querySelector(".btn-sym-ast").addEventListener("click", (e) => {
+        e.stopPropagation();
+        focusAstNodeByLocation(simb.noAst || "DECLARACAO", simb.linha, simb.coluna);
+      });
+
+      tbody.appendChild(tr);
+    });
+
+    section.appendChild(tableWrap);
+    listEl.appendChild(section);
+  });
+}
+
+// ===================================================================
+// AÇÃO PRINCIPAL: EXECUTAR COMPILAÇÃO (SCANNER + PARSER + SEMÂNTICO)
 // ===================================================================
 
 async function analyzeCode() {
   pulseButton(document.getElementById("btnAnalyze"));
   closeExamplesDropdown();
   clearEditorHighlightBadge();
+  dockHowToButton();
   expandWorkspace();
 
   const rawCode = document.getElementById("codeInput").value;
@@ -653,14 +1099,31 @@ async function analyzeCode() {
 
     renderTokensPanel(data.lexico, normalizedCode);
     renderAstPanel(data.lexico, data.sintatico);
-    renderErrors(data.lexico.erros, data.sintatico.erros);
+    renderSymbolsPanel(data.lexico, data.sintatico, data.semantico);
+    renderErrors(data.lexico.erros, data.sintatico.erros, data.semantico?.erros || []);
 
-    if (data.lexico.sucesso && data.sintatico.sucesso) {
-      setStatusBanner("success", "Análise léxica e sintática concluídas sem erros. AST gerada com sucesso.");
+    if (data.lexico.sucesso && data.sintatico.sucesso && data.semantico?.sucesso) {
+      const totalSimbolos = data.semantico.tabelaSimbolos?.length || 0;
+      setStatusBanner(
+        "success",
+        `Análises léxica, sintática e semântica concluídas sem erros (${totalSimbolos} símbolo(s) registrados).`
+      );
     } else if (!data.lexico.sucesso) {
-      setStatusBanner("error", "Erros léxicos detectados. O analisador sintático não foi executado.");
+      setStatusBanner(
+        "error",
+        "✖ Erros léxicos detectados. O parser e o analisador semântico não foram executados."
+      );
+    } else if (!data.sintatico.sucesso) {
+      setStatusBanner(
+        "warning",
+        "▲ Análise léxica aprovada, mas há erro sintático. A análise semântica foi bloqueada."
+      );
     } else {
-      setStatusBanner("error", "Análise léxica aprovada, mas foi encontrado um erro sintático.");
+      const qtdSem = data.semantico?.erros?.length || 0;
+      setStatusBanner(
+        "semantic",
+        `◆ Léxico e AST válidos, mas foram encontrados ${qtdSem} erro(s) semântico(s). Confira a aba Tabela de Símbolos e o painel abaixo do editor.`
+      );
     }
   } catch (err) {
     console.error("Erro de comunicação:", err);
@@ -669,44 +1132,59 @@ async function analyzeCode() {
 }
 
 // ===================================================================
-// TUTORIAL GUIADO ("COMO UTILIZAR") — HIGHLIGHT COM SETAS
+// TUTORIAL GUIADO ("COMO UTILIZAR") — HIGHLIGHT COM SETAS EM TEMPO REAL
 // ===================================================================
 
 const tourSteps = [
   {
     target: null,
-    title: "Bem-vindo ao TAC to Stack Playground",
-    text: "Este ambiente educacional demonstra na prática como um compilador analisa códigos em Mini-C. Você poderá inspecionar a Análise Léxica (tokens), navegar pela Árvore Sintática Abstrata (AST) e entender mensagens de erro baseadas na gramática EBNF."
+    title: "TAC to Stack Playground",
+    text: "Ambiente educacional interativo para acompanhar a compilação de Mini-C para ETAC em tempo real. Ele conecta código-fonte, tokens, árvore sintática (AST), tabela de símbolos e diagnósticos didáticos em um único lugar."
   },
   {
     target: "#editorCard",
     placement: "right",
-    title: "Editor de Código Mini-C",
-    text: "Escreva aqui seu código-fonte usando declarações, expressões aritméticas, if/else, while e return. Caso o código possua erros léxicos ou sintáticos, um bloco de diagnóstico com explicação e solução aparecerá logo abaixo deste editor."
+    title: "Editor Mini-C",
+    text: "Área onde você escreve ou edita o código-fonte. Quando houver falhas, um painel surge logo abaixo diferenciando erros léxicos (✖), sintáticos (▲) e semânticos (◆) com explicação da regra e sugestão de correção."
   },
   {
     target: "#btnExamples",
     placement: "top",
     title: "Menu de Exemplos",
-    text: "Use este menu para carregar rapidamente códigos prontos — tanto programas válidos (com precedência e laços) quanto códigos com erros propositais para ver o diagnóstico do compilador."
+    text: "Carrega rapidamente códigos prontos para testar o compilador. Inclui programas válidos (precedência, laços e escopos) e códigos com erros propositais para observar cada tipo de diagnóstico."
   },
   {
     target: "#btnAnalyze",
     placement: "top",
     title: "Botão Executar",
-    text: "Dispara o Scanner (análise léxica) e o Parser descendente recursivo (análise sintática). Quando houver erro léxico, o parser é pausado automaticamente para evitar erros em cascata."
+    text: "Inicia o pipeline completo (Scanner → Parser → Analisador Semântico) sobre o código digitado. Caso ocorra erro léxico ou sintático, as fases seguintes são bloqueadas para evitar erros em cascata."
   },
   {
-    target: "#resultsPanel",
-    placement: "left",
-    title: "Painel de Abas (Tokens e AST)",
-    text: "Sem código digitado, as abas exibem 'Digite o seu código antes'. Após executar, a aba Tokens abre automaticamente com lexemas coloridos e passo a passo (Anterior/Próximo), e a aba Árvore AST permite clicar nos nós para destacar o código, ver a regra EBNF e exportar em JSON."
+    target: '.tab-btn[data-tab="tokens"]',
+    placement: "bottom",
+    onEnter: () => switchTab("tokens"),
+    title: "Aba Tokens (Análise Léxica)",
+    text: "Exibe o resultado do scanner com contagem por categoria, código colorido por lexema e navegação passo a passo (Anterior / Próximo) sincronizada com a tabela de tokens."
+  },
+  {
+    target: '.tab-btn[data-tab="ast"]',
+    placement: "bottom",
+    onEnter: () => switchTab("ast"),
+    title: "Aba Árvore AST (Análise Sintática)",
+    text: "Mostra a estrutura gramatical gerada pelo parser. Clicar em qualquer nó destaca o trecho correspondente no editor e exibe a regra EBNF, além de permitir expandir/recolher, ver em modo textual e exportar em JSON."
+  },
+  {
+    target: '.tab-btn[data-tab="simbolos"]',
+    placement: "bottom",
+    onEnter: () => switchTab("simbolos"),
+    title: "Aba Tabela de Símbolos (Análise Semântica)",
+    text: "Lista as variáveis agrupadas por escopo com tipo Mini-C, mapeamento ETAC (i32, f64, bool), estado de uso/inicialização e sombreamento. Clicar em um símbolo destaca a declaração no editor e permite ir direto ao nó na AST."
   },
   {
     target: "#btnAboutCompilers",
     placement: "bottom",
     title: "Sobre Compiladores",
-    text: "Precisa revisar a teoria? Clique aqui a qualquer momento para expandir um resumo flutuante com os conceitos e fases de um compilador."
+    text: "Clique aqui para acessar as opções de versões didáticas de como funciona um compilador: o Modo Teórico (resumo completo das fases) e o Modo Mágico (animação interativa)."
   }
 ];
 
@@ -730,31 +1208,122 @@ function startTourTracking() {
   tourRafId = requestAnimationFrame(tick);
 }
 
+let tabBeforeTour = "tokens";
+
 function handleHowToUse() {
+  if (tourIndex !== -1) return;
+
   pulseButton(document.getElementById("btnHowToUse"));
   closeAboutPanel();
   closeExamplesDropdown();
+  dockHowToButton();
+
+  const wasExpanded = isWorkspaceExpanded;
   expandWorkspace();
 
-  if (!document.getElementById("codeInput").value.trim()) {
+  // Mantém tudo intacto se já houver resultado compilado
+  if (!lastAnalysisData) {
+    const hasTypedCode = Boolean(document.getElementById("codeInput").value.trim());
     clearErrors();
-    showEmptyTabsState();
+    showEmptyTabsState(hasTypedCode);
   }
 
   setTimeout(() => {
     startTutorialTour();
-  }, 320);
+  }, wasExpanded ? 120 : 380);
 }
 
 function startTutorialTour() {
+  const activeBtn = document.querySelector(".tab-btn.active");
+  tabBeforeTour = activeBtn ? activeBtn.dataset.tab : "tokens";
+
   const layer = document.getElementById("tourLayer");
-  // Garante que o overlay esteja direto no body (imune a containers com transform)
   if (layer && layer.parentElement !== document.body) {
     document.body.appendChild(layer);
   }
   tourIndex = 0;
   layer.classList.remove("hidden");
   renderTutorialStep();
+}
+
+function endTutorialTour() {
+  stopTourTracking();
+  tourIndex = -1;
+  document.getElementById("tourLayer").classList.add("hidden");
+  document.getElementById("tourSpotlight").classList.add("hidden");
+  switchTab(tabBeforeTour || "tokens");
+}
+
+function moveTutorialStep(delta) {
+  if (tourIndex === -1) return;
+  const next = tourIndex + delta;
+  if (next >= tourSteps.length) {
+    endTutorialTour();
+    return;
+  }
+  if (next < 0) return;
+  tourIndex = next;
+  renderTutorialStep();
+}
+
+function renderTutorialStep() {
+  if (tourIndex < 0 || tourIndex >= tourSteps.length) return;
+
+  const step = tourSteps[tourIndex];
+  const backdrop = document.getElementById("tourBackdrop");
+  const spotlight = document.getElementById("tourSpotlight");
+  const tooltip = document.getElementById("tourTooltip");
+  const arrow = document.getElementById("tourArrow");
+  const textEl = document.getElementById("tourText");
+
+  if (typeof step.onEnter === "function") {
+    step.onEnter();
+  }
+
+  document.getElementById("tourStepCounter").textContent = `${tourIndex + 1} / ${tourSteps.length}`;
+  document.getElementById("tourTitle").textContent = step.title;
+  document.getElementById("tourText").textContent = step.text || "";
+
+  if (step.html) {
+    textEl.innerHTML = step.html;
+  } else {
+    textEl.textContent = step.text || "";
+  }
+
+  document.getElementById("btnTourPrev").disabled = tourIndex === 0;
+  document.getElementById("btnTourNext").textContent =
+    tourIndex === tourSteps.length - 1 ? "Concluir ✓" : "Avançar ▶";
+
+  if (!step.target) {
+    stopTourTracking();
+    backdrop.classList.remove("spotlight-mode");
+    spotlight.classList.add("hidden");
+    arrow.classList.add("hidden");
+    tooltip.classList.add("centered");
+    tooltip.style.top = "";
+    tooltip.style.left = "";
+    return;
+  }
+
+  const targetEl = document.querySelector(step.target);
+  if (!targetEl) return;
+
+  tooltip.classList.remove("centered");
+  backdrop.classList.add("spotlight-mode");
+  spotlight.classList.remove("hidden");
+  arrow.classList.remove("hidden");
+
+  if (step.target !== "#btnAboutCompilers") {
+    const isTabTarget = step.target.includes("data-tab");
+    targetEl.scrollIntoView({
+      behavior: "smooth",
+      block: isTabTarget ? "nearest" : "center",
+      inline: "nearest"
+    });
+  }
+
+  updateTourPosition();
+  startTourTracking();
 }
 
 function endTutorialTour() {
@@ -793,7 +1362,6 @@ function renderTutorialStep() {
   document.getElementById("btnTourNext").textContent =
     tourIndex === tourSteps.length - 1 ? "Concluir ✓" : "Avançar ▶";
 
-  // Etapa 1: card centralizado
   if (!step.target) {
     stopTourTracking();
     backdrop.classList.remove("spotlight-mode");
@@ -813,7 +1381,6 @@ function renderTutorialStep() {
   spotlight.classList.remove("hidden");
   arrow.classList.remove("hidden");
 
-  // Traz o alvo para a área visível antes de travar o recorte
   if (step.target !== "#btnAboutCompilers") {
     targetEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
   }
@@ -838,7 +1405,6 @@ function updateTourPosition() {
   const pad = 6;
   const gap = 16;
 
-  // Limita o recorte iluminado às bordas visíveis da tela
   const spotLeft = Math.max(6, rect.left - pad);
   const spotTop = Math.max(6, rect.top - pad);
   const spotRight = Math.min(vw - 6, rect.right + pad);
@@ -851,7 +1417,6 @@ function updateTourPosition() {
   spotlight.style.width = `${spotWidth}px`;
   spotlight.style.height = `${spotHeight}px`;
 
-  // Escolhe automaticamente o lado com mais espaço disponível
   const tipRect = tooltip.getBoundingClientRect();
   const tipW = tipRect.width || 350;
   const tipH = tipRect.height || 180;
@@ -926,11 +1491,14 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("codeInput").addEventListener("input", () => {
     updateCharCounter();
     clearEditorHighlightBadge();
+    if (document.getElementById("codeInput").value.length > 0) {
+      dockHowToButton();
+    }
   });
 });
 
 window.addEventListener("resize", () => {
-  if (tourIndex > 0) renderTutorialStep();
+  if (tourIndex > 0) updateTourPosition();
 });
 
 document.addEventListener("click", (event) => {
@@ -946,10 +1514,855 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     closeExamplesDropdown();
     closeAboutPanel();
+    if (magicStepIndex !== -1) {
+      closeMagicMode();
+      return;
+    }
     if (tourIndex !== -1) endTutorialTour();
-  } else if (tourIndex !== -1 && event.key === "ArrowRight") {
-    moveTutorialStep(1);
-  } else if (tourIndex !== -1 && event.key === "ArrowLeft") {
-    moveTutorialStep(-1);
+    return;
+  }
+
+  if (magicStepIndex !== -1) {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      moveMagicStep(1);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      moveMagicStep(-1);
+    }
+    return;
+  }
+
+  if (tourIndex !== -1) {
+    if (event.key === "ArrowRight") moveTutorialStep(1);
+    else if (event.key === "ArrowLeft") moveTutorialStep(-1);
   }
 });
+
+// ===================================================================
+// MODO MÁGICO — ANIMAÇÃO INTERATIVA DAS 8 FASES DE UM COMPILADOR
+// ===================================================================
+
+const MAGIC_STAGES = [
+  {
+    short: "Léxica",
+    macro: "Front-end (Compilador)",
+    macroClass: "",
+    title: "1. Análise Léxica (Scanner)",
+    didactic:
+      "O <strong>Scanner</strong> lê o código caractere por caractere, descarta espaços em branco e agrupa palavras válidas em <strong>tokens</strong> tipados."
+  },
+  {
+    short: "Sintática",
+    macro: "Front-end (Compilador)",
+    macroClass: "",
+    title: "2. Análise Sintática (Parser)",
+    didactic:
+      "O <strong>Parser</strong> verifica se a sequência de tokens respeita a <strong>gramática EBNF</strong> e define a precedência das operações (<code>*</code> antes de <code>+</code>)."
+  },
+  {
+    short: "Árvore AST",
+    macro: "Front-end (Compilador)",
+    macroClass: "",
+    title: "3. Construção da Árvore (AST)",
+    didactic:
+      "O texto linear ganha estrutura hierárquica na <strong>Árvore Sintática Abstrata (AST)</strong>: nós mais profundos representam operações resolvidas primeiro."
+  },
+  {
+    short: "Semântica",
+    macro: "Front-end (Compilador)",
+    macroClass: "",
+    title: "4. Análise Semântica",
+    didactic:
+      "A <strong>Análise Semântica</strong> verifica se o programa faz sentido: valida declarações, escopos e compatibilidade de tipos, registrando variáveis na <strong>Tabela de Símbolos</strong>."
+  },
+  {
+    short: "ETAC",
+    macro: "Middle-end (Compilador)",
+    macroClass: "",
+    title: "5. Código Intermediário (ETAC)",
+    didactic:
+      "A AST é traduzida para <strong>ETAC</strong> (código de três endereços): expressões compostas viram instruções lineares usando variáveis temporárias (<code>t1</code>, <code>t2</code>)."
+  },
+  {
+    short: "Otimização",
+    macro: "Middle-end (Compilador)",
+    macroClass: "",
+    title: "6. Otimização de Código",
+    didactic:
+      "O <strong>Otimizador</strong> pré-calcula expressões constantes antes da execução (<em>constant folding</em>), reduzindo instruções sem alterar o resultado."
+  },
+  {
+    short: "Obj (.o)",
+    macro: "Back-end — Fim do Compilador",
+    macroClass: "badge-end",
+    title: "7. Geração de Código e Programa Objeto",
+    didactic:
+      "O compilador gera Assembly/código de máquina e o Montador produz o <strong>Programa Objeto (<code>.o</code>/<code>.obj</code>)</strong>. <strong>Aqui termina o compilador</strong>, mas o arquivo ainda precisa de bibliotecas externas."
+  },
+  {
+    short: "Executável",
+    macro: "Pós-Compilação (Toolchain / Execução)",
+    macroClass: "badge-post",
+    title: "8. Linker, Executável e Programa Usável",
+    didactic:
+      "O <strong>Linker</strong> une o programa objeto às bibliotecas criando o <strong>Executável</strong>, que o sistema carrega na RAM. Em linguagens baseadas em VM (como este Playground), o código roda direto em uma <strong>Máquina de Pilha</strong>."
+  }
+];
+
+let magicStepIndex = -1;
+let magicTimers = [];
+let magicSyntaxErrorSim = false;
+let magicSemanticErrorSim = false;
+let magicOptimizedState = false;
+let magicFinalPath = "native"; // "native" | "stack"
+
+function scheduleMagic(fn, delay) {
+  const id = setTimeout(fn, delay);
+  magicTimers.push(id);
+  return id;
+}
+
+function clearMagicTimers() {
+  magicTimers.forEach((id) => clearTimeout(id));
+  magicTimers = [];
+}
+
+function openMagicMode() {
+  closeAboutPanel();
+  closeExamplesDropdown();
+  if (typeof tourIndex !== "undefined" && tourIndex !== -1 && typeof endTutorialTour === "function") {
+    endTutorialTour();
+  }
+
+  const layer = document.getElementById("magicModalLayer");
+  if (!layer) return;
+  if (layer.parentElement !== document.body) {
+    document.body.appendChild(layer);
+  }
+
+  document.body.style.overflow = "hidden";
+  layer.classList.remove("hidden");
+  magicStepIndex = 0;
+  renderMagicStepper();
+  renderMagicStage();
+}
+
+function closeMagicMode() {
+  clearMagicTimers();
+  magicStepIndex = -1;
+  const layer = document.getElementById("magicModalLayer");
+  if (layer) layer.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+function moveMagicStep(delta) {
+  if (magicStepIndex === -1) return;
+  const next = magicStepIndex + delta;
+  if (next >= MAGIC_STAGES.length) {
+    closeMagicMode();
+    return;
+  }
+  if (next < 0) return;
+  magicStepIndex = next;
+  renderMagicStage();
+}
+
+function goToMagicStep(idx) {
+  if (idx < 0 || idx >= MAGIC_STAGES.length) return;
+  magicStepIndex = idx;
+  renderMagicStage();
+}
+
+function renderMagicStepper() {
+  const nav = document.getElementById("magicStepper");
+  if (!nav) return;
+  nav.innerHTML = MAGIC_STAGES.map(
+    (s, i) => `
+      <button type="button" class="magic-step-dot" data-magic-step="${i}" onclick="goToMagicStep(${i})">
+        <span class="magic-step-num">${i + 1}</span>
+        <span>${s.short}</span>
+      </button>
+    `
+  ).join("");
+}
+
+function updateMagicSourceHighlight(html) {
+  const el = document.getElementById("magicSourceCode");
+  if (el) el.innerHTML = html;
+}
+
+function renderMagicStage() {
+  clearMagicTimers();
+  if (magicStepIndex < 0 || magicStepIndex >= MAGIC_STAGES.length) return;
+
+  const meta = MAGIC_STAGES[magicStepIndex];
+  const badge = document.getElementById("magicMacroBadge");
+  badge.textContent = meta.macro;
+  badge.className = `magic-macro-badge ${meta.macroClass || ""}`.trim();
+
+  document.getElementById("magicStageTitle").textContent = meta.title;
+  document.getElementById("magicStepPill").textContent = `Etapa ${magicStepIndex + 1} / ${MAGIC_STAGES.length}`;
+  document.getElementById("magicDidacticText").innerHTML = meta.didactic;
+
+  document.getElementById("btnMagicPrev").disabled = magicStepIndex === 0;
+  document.getElementById("btnMagicNext").textContent =
+    magicStepIndex === MAGIC_STAGES.length - 1 ? "Concluir ✓" : "Próxima fase ▶";
+
+  document.querySelectorAll(".magic-step-dot").forEach((dot) => {
+    const i = Number(dot.dataset.magicStep);
+    dot.classList.toggle("active", i === magicStepIndex);
+    dot.classList.toggle("done", i < magicStepIndex);
+  });
+
+  updateMagicSourceHighlight("int resultado = 10 + 5 * 2;");
+
+  const stage = document.getElementById("magicStage");
+  const actions = document.getElementById("magicStageActions");
+  stage.innerHTML = "";
+  actions.innerHTML = "";
+
+  const renderers = [
+    renderMagicStage1Lexical,
+    renderMagicStage2Syntax,
+    renderMagicStage3Ast,
+    renderMagicStage4Semantic,
+    renderMagicStage5Etac,
+    renderMagicStage6Optimization,
+    renderMagicStage7ObjectCode,
+    renderMagicStage8ExecutableVsStack
+  ];
+  renderers[magicStepIndex](stage, actions);
+}
+
+// --- FASE 1: ANÁLISE LÉXICA ---
+function renderMagicStage1Lexical(stage, actions) {
+  const tokens = [
+    { lex: "int", cat: "PALAVRA_RESERVADA", cls: "type-PALAVRA_RESERVADA" },
+    { lex: "resultado", cat: "IDENTIFICADOR", cls: "type-IDENTIFICADOR" },
+    { lex: "=", cat: "OPERADOR", cls: "type-OPERADOR" },
+    { lex: "10", cat: "LITERAL_INTEIRO", cls: "type-LITERAL_INTEIRO" },
+    { lex: "+", cat: "OPERADOR", cls: "type-OPERADOR" },
+    { lex: "5", cat: "LITERAL_INTEIRO", cls: "type-LITERAL_INTEIRO" },
+    { lex: "*", cat: "OPERADOR", cls: "type-OPERADOR" },
+    { lex: "2", cat: "LITERAL_INTEIRO", cls: "type-LITERAL_INTEIRO" },
+    { lex: ";", cat: "DELIMITADOR", cls: "type-DELIMITADOR" }
+  ];
+
+  stage.innerHTML = `
+    <div class="m-scan-track">
+      <div id="mScanBeam" class="m-scan-beam"></div>
+      <span>int<span class="m-space-char">␣</span>resultado<span class="m-space-char">␣</span>=<span class="m-space-char">␣</span>10<span class="m-space-char">␣</span>+<span class="m-space-char">␣</span>5<span class="m-space-char">␣</span>*<span class="m-space-char">␣</span>2;</span>
+    </div>
+    <div class="m-token-grid" id="mTokGrid">
+      ${tokens
+        .map(
+          (t, i) => `
+          <button type="button" class="m-tok-chip" data-idx="${i}">
+            <span class="m-tok-lex ${t.cls}">${escapeHtml(t.lex)}</span>
+            <span class="m-tok-cat">${t.cat}</span>
+          </button>
+        `
+        )
+        .join("")}
+    </div>
+    <div class="m-info-strip" id="mLexInfo">Clique em qualquer token acima para inspecionar seu par Categoria + Lexema.</div>
+  `;
+
+  actions.innerHTML = `<button type="button" class="btn-tool btn-tool-primary btn-animated" id="btnReplayLex">⚡ Disparar Scanner</button>`;
+
+  const playScan = () => {
+    clearMagicTimers();
+    const beam = document.getElementById("mScanBeam");
+    const spaces = stage.querySelectorAll(".m-space-char");
+    const chips = stage.querySelectorAll(".m-tok-chip");
+
+    beam.classList.remove("sweeping");
+    spaces.forEach((s) => s.classList.remove("evaporated"));
+    chips.forEach((c) => c.classList.remove("revealed", "selected"));
+    void beam.offsetWidth;
+
+    beam.classList.add("sweeping");
+    spaces.forEach((s, idx) => scheduleMagic(() => s.classList.add("evaporated"), 220 + idx * 140));
+    chips.forEach((c, idx) => scheduleMagic(() => c.classList.add("revealed"), 180 + idx * 120));
+  };
+
+  stage.querySelectorAll(".m-tok-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const idx = Number(chip.dataset.idx);
+      const t = tokens[idx];
+      stage.querySelectorAll(".m-tok-chip").forEach((c) => c.classList.remove("selected"));
+      chip.classList.add("selected");
+      document.getElementById("mLexInfo").innerHTML =
+        `Token #${idx + 1} &rarr; Lexema: <strong>${escapeHtml(t.lex)}</strong> | Categoria: <strong>${t.cat}</strong>`;
+    });
+  });
+
+  document.getElementById("btnReplayLex").addEventListener("click", playScan);
+  playScan();
+}
+
+// --- FASE 2: ANÁLISE SINTÁTICA ---
+function renderMagicStage2Syntax(stage, actions) {
+  magicSyntaxErrorSim = false;
+
+  const paintSyntax = () => {
+    clearMagicTimers();
+    const isErr = magicSyntaxErrorSim;
+
+    updateMagicSourceHighlight(
+      isErr
+        ? `int resultado = 10 + 5 * 2 <span class="magic-src-err">[falta ';']</span>`
+        : `int resultado = 10 + <span class="magic-src-hl">5 * 2</span>;`
+    );
+
+    stage.innerHTML = `
+      <div class="m-ebnf-rule">Regra EBNF: <strong>declaracao = tipo IDENTIFICADOR "=" expressao ";" ;</strong></div>
+      <div class="m-slots-row">
+        <div class="m-slot" data-slot="0"><span class="m-slot-label">tipo</span><span class="m-slot-val">int</span><span class="m-slot-status">✓ Válido</span></div>
+        <div class="m-slot" data-slot="1"><span class="m-slot-label">IDENTIFICADOR</span><span class="m-slot-val">resultado</span><span class="m-slot-status">✓ Válido</span></div>
+        <div class="m-slot" data-slot="2"><span class="m-slot-label">atribuição</span><span class="m-slot-val">=</span><span class="m-slot-status">✓ Válido</span></div>
+        <div class="m-slot" data-slot="3"><span class="m-slot-label">expressao</span><span class="m-slot-val">10 + (5 * 2)</span><span class="m-slot-status">✓ Precedência</span></div>
+        <div class="m-slot" data-slot="4"><span class="m-slot-label">delimitador</span><span class="m-slot-val">${isErr ? "EOF" : ";"}</span><span class="m-slot-status">${isErr ? "▲ Esperado ';'" : "✓ Válido"}</span></div>
+      </div>
+      <div class="m-prec-box">
+        ${
+          isErr
+            ? `<span style="color: var(--err-syn); font-weight: 600;">▲ Erro Sintático simulado: o parser aguardava ';' ao final da declaração e bloqueia a criação da AST.</span>`
+            : `<span>Precedência reconhecida:</span> <span class="m-prec-pill">1º: 5 * 2</span> <span>&rarr;</span> <span class="m-prec-pill">2º: 10 + (resultado)</span>`
+        }
+      </div>
+    `;
+
+    actions.innerHTML = `
+      <button type="button" class="btn-tool ${isErr ? "btn-tool-primary" : ""} btn-animated" id="btnSimSynErr">
+        ${isErr ? "✓ Restaurar ';'" : "▲ Simular falta de ';'"}
+      </button>
+    `;
+
+    document.getElementById("btnSimSynErr").addEventListener("click", () => {
+      magicSyntaxErrorSim = !magicSyntaxErrorSim;
+      paintSyntax();
+    });
+
+    stage.querySelectorAll(".m-slot").forEach((slot, idx) => {
+      scheduleMagic(() => {
+        if (isErr && idx === 4) {
+          slot.classList.add("slot-error");
+        } else {
+          slot.classList.add("matched");
+        }
+      }, 150 + idx * 170);
+    });
+  };
+
+  paintSyntax();
+}
+
+// --- FASE 3: CONSTRUÇÃO DA ÁRVORE (AST) ---
+function renderMagicStage3Ast(stage, actions) {
+  const nodeMeta = {
+    decl: {
+      ids: ["decl", "add", "n10", "mul", "n5", "n2"],
+      src: `<span class="magic-src-hl">int resultado = 10 + 5 * 2;</span>`,
+      info: "DECLARACAO (raiz da instrução) — Regra: declaracao = tipo IDENTIFICADOR '=' expressao ';' ;"
+    },
+    add: {
+      ids: ["add", "n10", "mul", "n5", "n2"],
+      src: `int resultado = <span class="magic-src-hl">10 + 5 * 2</span>;`,
+      info: "ADICAO (+) — Soma 10 com o resultado do ramo filho MULTIPLICACAO (resolvido antes)."
+    },
+    mul: {
+      ids: ["mul", "n5", "n2"],
+      src: `int resultado = 10 + <span class="magic-src-hl">5 * 2</span>;`,
+      info: "MULTIPLICACAO (*) — Por estar mais funda na AST, é avaliada primeiro (precedência)."
+    },
+    n10: {
+      ids: ["n10"],
+      src: `int resultado = <span class="magic-src-hl">10</span> + 5 * 2;`,
+      info: "NUMERO (10) — Folha literal inteira à esquerda da adição."
+    },
+    n5: {
+      ids: ["n5"],
+      src: `int resultado = 10 + <span class="magic-src-hl">5</span> * 2;`,
+      info: "NUMERO (5) — Operando esquerdo da multiplicação."
+    },
+    n2: {
+      ids: ["n2"],
+      src: `int resultado = 10 + 5 * <span class="magic-src-hl">2</span>;`,
+      info: "NUMERO (2) — Operando direito da multiplicação."
+    }
+  };
+
+  stage.innerHTML = `
+    <div class="m-ast-board">
+      <div class="m-ast-level">
+        <button type="button" class="m-ast-node" data-nid="decl"><strong>DECLARACAO</strong><span class="m-node-sub">int resultado</span></button>
+      </div>
+      <div class="m-ast-connector">│</div>
+      <div class="m-ast-level">
+        <button type="button" class="m-ast-node" data-nid="add"><strong>ADICAO (+)</strong><span class="m-node-sub">expr_soma</span></button>
+      </div>
+      <div class="m-ast-connector">╱ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ╲</div>
+      <div class="m-ast-level">
+        <div class="m-ast-branch">
+          <button type="button" class="m-ast-node" data-nid="n10"><strong>NUMERO</strong><span class="m-node-sub">10</span></button>
+        </div>
+        <div class="m-ast-branch">
+          <button type="button" class="m-ast-node" data-nid="mul"><strong>MULTIPLICACAO (*)</strong><span class="m-node-sub">expr_mult</span></button>
+          <div class="m-ast-connector">╱ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ╲</div>
+          <div class="m-ast-level">
+            <button type="button" class="m-ast-node" data-nid="n5"><strong>NUMERO</strong><span class="m-node-sub">5</span></button>
+            <button type="button" class="m-ast-node" data-nid="n2"><strong>NUMERO</strong><span class="m-node-sub">2</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="m-info-strip" id="mAstInfo">Clique em qualquer nó da árvore para iluminar seu ramo e destacar o código correspondente.</div>
+  `;
+
+  const selectNode = (nid) => {
+    const data = nodeMeta[nid];
+    if (!data) return;
+    stage.querySelectorAll(".m-ast-node").forEach((el) => {
+      el.classList.toggle("active-node", data.ids.includes(el.dataset.nid));
+    });
+    updateMagicSourceHighlight(data.src);
+    document.getElementById("mAstInfo").textContent = data.info;
+  };
+
+  stage.querySelectorAll(".m-ast-node").forEach((btn) => {
+    btn.addEventListener("click", () => selectNode(btn.dataset.nid));
+  });
+
+  actions.innerHTML = `<button type="button" class="btn-tool btn-tool-primary btn-animated" id="btnFocusMul">🔎 Destacar precedência (5 * 2)</button>`;
+  document.getElementById("btnFocusMul").addEventListener("click", () => selectNode("mul"));
+
+  scheduleMagic(() => selectNode("mul"), 350);
+}
+
+// --- FASE 4: ANÁLISE SEMÂNTICA ---
+function renderMagicStage4Semantic(stage, actions) {
+  magicSemanticErrorSim = false;
+
+  const paintSemantic = () => {
+    clearMagicTimers();
+    const isErr = magicSemanticErrorSim;
+    const val5 = isErr ? "5.5" : "5";
+    const type5 = isErr ? "float" : "int";
+    const resExprType = isErr ? "float" : "int";
+
+    updateMagicSourceHighlight(
+      isErr
+        ? `int resultado = 10 + <span class="magic-src-err">5.5</span> * 2;`
+        : `int resultado = 10 + 5 * 2;`
+    );
+
+    stage.innerHTML = `
+      <div class="m-split-layout">
+        <div class="m-ast-board">
+          <div class="m-ast-node" id="ms-decl">
+            <strong>DECLARACAO (resultado: int)</strong>
+            <span class="m-node-type-tag" id="mst-decl">verificando...</span>
+          </div>
+          <div class="m-ast-connector">▲</div>
+          <div class="m-ast-node" id="ms-add">
+            <strong>ADICAO (+)</strong>
+            <span class="m-node-type-tag ${isErr ? "tag-float" : ""}" id="mst-add">...</span>
+          </div>
+          <div class="m-ast-connector">╱ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ╲</div>
+          <div class="m-ast-level">
+            <div class="m-ast-node" id="ms-n10">
+              <strong>10</strong>
+              <span class="m-node-type-tag">int</span>
+            </div>
+            <div class="m-ast-branch">
+              <div class="m-ast-node" id="ms-mul">
+                <strong>MULTIPLICACAO (*)</strong>
+                <span class="m-node-type-tag ${isErr ? "tag-float" : ""}" id="mst-mul">...</span>
+              </div>
+              <div class="m-ast-connector">╱ &nbsp;&nbsp; ╲</div>
+              <div class="m-ast-level">
+                <div class="m-ast-node" id="ms-n5">
+                  <strong>${val5}</strong>
+                  <span class="m-node-type-tag ${isErr ? "tag-float" : ""}">${type5}</span>
+                </div>
+                <div class="m-ast-node" id="ms-n2">
+                  <strong>2</strong>
+                  <span class="m-node-type-tag">int</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="m-side-panel">
+          <div class="m-side-title">Tabela de Símbolos (Escopo global)</div>
+          <div class="m-sym-card">
+            <div><strong>Nome:</strong> resultado</div>
+            <div><strong>Tipo Mini-C:</strong> int &rarr; <strong>ETAC:</strong> i32</div>
+            <div><strong>Escopo:</strong> global (nível 0)</div>
+            <div><strong>Estado:</strong> Inicializada</div>
+          </div>
+          <div class="m-verdict-badge ${isErr ? "fail" : "ok"}" id="mSemVerdict">
+            Subindo verificação de tipos das folhas até a raiz...
+          </div>
+        </div>
+      </div>
+    `;
+
+    actions.innerHTML = `
+      <button type="button" class="btn-tool ${isErr ? "btn-tool-primary" : ""} btn-animated" id="btnSimSemErr">
+        ${isErr ? "✓ Restaurar '5' (int)" : "◆ Simular erro de tipo (trocar 5 por 5.5)"}
+      </button>
+    `;
+
+    document.getElementById("btnSimSemErr").addEventListener("click", () => {
+      magicSemanticErrorSim = !magicSemanticErrorSim;
+      paintSemantic();
+    });
+
+    // Pulso de tipos subindo de baixo para cima
+    scheduleMagic(() => {
+      document.getElementById("ms-n5")?.classList.add("sem-pulse");
+      document.getElementById("ms-n2")?.classList.add("sem-pulse");
+    }, 220);
+
+    scheduleMagic(() => {
+      const mul = document.getElementById("ms-mul");
+      const tag = document.getElementById("mst-mul");
+      if (mul && tag) {
+        mul.classList.add("sem-pulse");
+        tag.textContent = resExprType;
+      }
+      document.getElementById("ms-n10")?.classList.add("sem-pulse");
+    }, 650);
+
+    scheduleMagic(() => {
+      const add = document.getElementById("ms-add");
+      const tag = document.getElementById("mst-add");
+      if (add && tag) {
+        add.classList.add("sem-pulse");
+        tag.textContent = resExprType;
+      }
+    }, 1080);
+
+    scheduleMagic(() => {
+      const decl = document.getElementById("ms-decl");
+      const tag = document.getElementById("mst-decl");
+      const verdict = document.getElementById("mSemVerdict");
+      if (!decl || !tag || !verdict) return;
+
+      if (isErr) {
+        decl.classList.add("sem-fail");
+        tag.textContent = "float → int ✖";
+        tag.classList.add("tag-float");
+        verdict.textContent =
+          "◆ Erro Semântico: a expressão resultou em 'float' (f64), mas 'resultado' é 'int' (i32). A linguagem bloqueia a perda de precisão.";
+      } else {
+        decl.classList.add("sem-ok");
+        tag.textContent = "int === int ✓";
+        verdict.textContent =
+          "✓ Tipos compatíveis! A expressão gera 'int' (i32) e 'resultado' é registrado com sucesso no escopo global.";
+      }
+    }, 1520);
+  };
+
+  paintSemantic();
+}
+
+// --- FASE 5: CÓDIGO INTERMEDIÁRIO (ETAC) ---
+function renderMagicStage5Etac(stage, actions) {
+  const etacSteps = [
+    { id: "t1", code: "t1 = 5 * 2", nodes: ["e-mul", "e-n5", "e-n2"], desc: "1º passo: calcula a subárvore mais profunda (5 * 2) no temporário t1." },
+    { id: "t2", code: "t2 = 10 + t1", nodes: ["e-add", "e-n10", "e-mul"], desc: "2º passo: soma 10 com o valor guardado em t1 e armazena em t2." },
+    { id: "res", code: "resultado = t2", nodes: ["e-decl", "e-add"], desc: "3º passo: grava o valor final de t2 na variável resultado." }
+  ];
+
+  stage.innerHTML = `
+    <div class="m-split-layout">
+      <div class="m-ast-board">
+        <div class="m-ast-node" data-enid="e-decl"><strong>DECLARACAO</strong><span class="m-node-sub">resultado</span></div>
+        <div class="m-ast-connector">│</div>
+        <div class="m-ast-node" data-enid="e-add"><strong>ADICAO (+)</strong></div>
+        <div class="m-ast-connector">╱ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ╲</div>
+        <div class="m-ast-level">
+          <div class="m-ast-node" data-enid="e-n10"><strong>10</strong></div>
+          <div class="m-ast-branch">
+            <div class="m-ast-node" data-enid="e-mul"><strong>MULTIPLICACAO (*)</strong></div>
+            <div class="m-ast-connector">╱ &nbsp; ╲</div>
+            <div class="m-ast-level">
+              <div class="m-ast-node" data-enid="e-n5"><strong>5</strong></div>
+              <div class="m-ast-node" data-enid="e-n2"><strong>2</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="m-side-panel">
+        <div class="m-side-title">Instruções ETAC (clique em uma linha)</div>
+        <div class="m-etac-list">
+          ${etacSteps
+            .map(
+              (s, idx) => `
+              <button type="button" class="m-etac-line" data-etac-idx="${idx}">
+                <span>${s.code}</span>
+                <span class="m-node-sub">passo ${idx + 1}</span>
+              </button>
+            `
+            )
+            .join("")}
+        </div>
+        <div class="m-info-strip" id="mEtacInfo">Clique em uma instrução ETAC para ver qual subárvore a originou.</div>
+      </div>
+    </div>
+  `;
+
+  const highlightEtac = (idx) => {
+    const item = etacSteps[idx];
+    if (!item) return;
+    stage.querySelectorAll(".m-etac-line").forEach((el) => {
+      el.classList.toggle("active-line", Number(el.dataset.etacIdx) === idx);
+    });
+    stage.querySelectorAll(".m-ast-node").forEach((n) => {
+      n.classList.toggle("active-node", item.nodes.includes(n.dataset.enid));
+    });
+    document.getElementById("mEtacInfo").textContent = item.desc;
+  };
+
+  stage.querySelectorAll(".m-etac-line").forEach((btn) => {
+    btn.addEventListener("click", () => highlightEtac(Number(btn.dataset.etacIdx)));
+  });
+
+  const playSeq = () => {
+    clearMagicTimers();
+    [0, 1, 2].forEach((idx) => scheduleMagic(() => highlightEtac(idx), 220 + idx * 850));
+  };
+
+  actions.innerHTML = `<button type="button" class="btn-tool btn-tool-primary btn-animated" id="btnReplayEtac">▶ Linearizar novamente</button>`;
+  document.getElementById("btnReplayEtac").addEventListener("click", playSeq);
+  playSeq();
+}
+
+// --- FASE 6: OTIMIZAÇÃO DE CÓDIGO ---
+function renderMagicStage6Optimization(stage, actions) {
+  magicOptimizedState = false;
+
+  const paintOpt = () => {
+    const opt = magicOptimizedState;
+
+    stage.innerHTML = `
+      <div class="m-opt-metrics">
+        <span class="m-metric-pill ${opt ? "good" : ""}">
+          ${opt ? "3 instruções → 1 instrução (-66%)" : "ETAC Bruto: 3 instruções"}
+        </span>
+        <span class="m-metric-pill">Técnica: Constant Folding</span>
+      </div>
+
+      <div class="m-etac-list" style="max-width: 500px; width: 100%; margin: 0 auto;">
+        <div class="m-etac-line ${opt ? "eliminated" : ""}">
+          <span>t1 = 5 * 2</span>
+          <span class="m-node-sub">${opt ? "pré-calculado → 10" : "operação constante"}</span>
+        </div>
+        <div class="m-etac-line ${opt ? "eliminated" : ""}">
+          <span>t2 = 10 + t1</span>
+          <span class="m-node-sub">${opt ? "pré-calculado → 20" : "usa t1"}</span>
+        </div>
+        <div class="m-etac-line ${opt ? "optimized-final" : ""}">
+          <span>${opt ? "resultado = 20" : "resultado = t2"}</span>
+          <span class="m-node-sub">${opt ? "✓ Otimizado" : "atribuição final"}</span>
+        </div>
+      </div>
+    `;
+
+    actions.innerHTML = `
+      <button type="button" class="btn-tool btn-tool-primary btn-animated" id="btnToggleOpt">
+        ${opt ? "↺ Ver Antes (ETAC bruto)" : "⚡ Aplicar Otimização"}
+      </button>
+    `;
+
+    document.getElementById("btnToggleOpt").addEventListener("click", () => {
+      clearMagicTimers();
+      magicOptimizedState = !magicOptimizedState;
+      paintOpt();
+    });
+  };
+
+  paintOpt();
+  scheduleMagic(() => {
+    magicOptimizedState = true;
+    paintOpt();
+  }, 1100);
+}
+
+// --- FASE 7: GERAÇÃO DE CÓDIGO E PROGRAMA OBJETO (FIM DO COMPILADOR) ---
+function renderMagicStage7ObjectCode(stage, actions) {
+  stage.innerHTML = `
+    <div class="m-pipeline-flow">
+      <div class="m-pipe-box" id="mp-etac">
+        <span class="m-pipe-title">1. ETAC Otimizado</span>
+        <div class="m-pipe-code">resultado = 20</div>
+        <span class="m-node-sub">Independente da CPU</span>
+      </div>
+
+      <div class="m-pipe-arrow">&rarr;</div>
+
+      <div class="m-pipe-box" id="mp-asm">
+        <span class="m-pipe-title">2. Assembly (Gerador)</span>
+        <div class="m-pipe-code">MOV R1, 20
+STORE [resultado], R1</div>
+        <span class="m-node-sub">Instruções da arquitetura</span>
+      </div>
+
+      <div class="m-pipe-arrow">&rarr;</div>
+
+      <div class="m-pipe-box" id="mp-obj">
+        <span class="m-pipe-title">3. Programa Objeto (.o)</span>
+        <div class="m-pipe-code">programa.o
+01001011 00010100
+10110010 00000001</div>
+        <span class="m-node-sub">Saída do Montador (Assembler)</span>
+      </div>
+    </div>
+
+    <div class="m-end-banner">
+      <span>🏁 Aqui termina o trabalho do Compilador</span>
+      <span>•</span>
+      <span>⚠ Pendência: bibliotecas externas e endereços finais ainda não foram ligados</span>
+    </div>
+  `;
+
+  const playAssembly = () => {
+    clearMagicTimers();
+    ["mp-etac", "mp-asm", "mp-obj"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove("lit", "lit-end");
+    });
+
+    scheduleMagic(() => document.getElementById("mp-etac")?.classList.add("lit"), 150);
+    scheduleMagic(() => document.getElementById("mp-asm")?.classList.add("lit"), 650);
+    scheduleMagic(() => document.getElementById("mp-obj")?.classList.add("lit-end"), 1200);
+  };
+
+  actions.innerHTML = `<button type="button" class="btn-tool btn-tool-primary btn-animated" id="btnReplayObj">▶ Montar Programa Objeto</button>`;
+  document.getElementById("btnReplayObj").addEventListener("click", playAssembly);
+  playAssembly();
+}
+
+// --- FASE 8: LINKER / EXECUTÁVEL VS. MÁQUINA DE PILHA (STACK) ---
+function renderMagicStage8ExecutableVsStack(stage, actions) {
+  const paintFinal = () => {
+    clearMagicTimers();
+    const isStack = magicFinalPath === "stack";
+
+    const switchHtml = `
+      <div class="m-path-switch">
+        <button type="button" class="m-path-btn ${!isStack ? "active" : ""}" id="btnPathNative">
+          💻 Caminho Nativo (Linker &rarr; .exe)
+        </button>
+        <button type="button" class="m-path-btn ${isStack ? "active" : ""}" id="btnPathStack">
+          📚 Caminho Máquina de Pilha (Stack / Playground)
+        </button>
+      </div>
+    `;
+
+    if (!isStack) {
+      stage.innerHTML = `
+        ${switchHtml}
+        <div class="m-pipeline-flow">
+          <div class="m-pipe-box" id="mf-1">
+            <span class="m-pipe-title">Ligador (Linker)</span>
+            <div class="m-pipe-code">programa.o
++ bibliotecas.lib</div>
+            <span class="m-node-sub">Resolve endereços externos</span>
+          </div>
+
+          <div class="m-pipe-arrow">&rarr;</div>
+
+          <div class="m-pipe-box" id="mf-2">
+            <span class="m-pipe-title">Executável + Loader</span>
+            <div class="m-pipe-code">programa.exe
+↓ Carregado na RAM</div>
+            <span class="m-node-sub">Pronto para a CPU</span>
+          </div>
+
+          <div class="m-pipe-arrow">&rarr;</div>
+
+          <div class="m-pipe-box" id="mf-3">
+            <span class="m-pipe-title">Programa Usável</span>
+            <div class="m-app-window">
+              <div class="m-app-bar">● programa.exe (rodando)</div>
+              <div class="m-app-out">&gt; resultado = 20</div>
+            </div>
+            <span class="m-node-sub">Execução concluída!</span>
+          </div>
+        </div>
+      `;
+
+      scheduleMagic(() => document.getElementById("mf-1")?.classList.add("lit"), 150);
+      scheduleMagic(() => document.getElementById("mf-2")?.classList.add("lit"), 650);
+      scheduleMagic(() => document.getElementById("mf-3")?.classList.add("lit-done"), 1150);
+    } else {
+      stage.innerHTML = `
+        ${switchHtml}
+        <div class="m-pipeline-flow">
+          <div class="m-pipe-box" id="ms-code">
+            <span class="m-pipe-title">Bytecode de Pilha</span>
+            <div class="m-pipe-code" id="ms-instr-1">1. PUSH 20</div>
+            <div class="m-pipe-code" id="ms-instr-2">2. STORE resultado</div>
+            <span class="m-node-sub">Dispensa .exe nativo</span>
+          </div>
+
+          <div class="m-pipe-arrow">&rarr;</div>
+
+          <div class="m-pipe-box" id="ms-stackbox">
+            <span class="m-pipe-title">Pilha (Stack VM)</span>
+            <div class="m-stack-visual" id="ms-stack-vis">
+              <span class="m-node-sub">Pilha vazia</span>
+            </div>
+          </div>
+
+          <div class="m-pipe-arrow">&rarr;</div>
+
+          <div class="m-pipe-box" id="ms-mem">
+            <span class="m-pipe-title">Memória da VM</span>
+            <div class="m-app-window">
+              <div class="m-app-bar">● TAC to Stack VM</div>
+              <div class="m-app-out" id="ms-mem-out">resultado = (aguardando)</div>
+            </div>
+            <span class="m-node-sub">Execução direta na VM</span>
+          </div>
+        </div>
+      `;
+
+      scheduleMagic(() => {
+        document.getElementById("ms-code")?.classList.add("lit");
+        document.getElementById("ms-stackbox")?.classList.add("lit");
+        const vis = document.getElementById("ms-stack-vis");
+        if (vis) vis.innerHTML = `<div class="m-stack-item">20 (topo)</div>`;
+      }, 300);
+
+      scheduleMagic(() => {
+        const vis = document.getElementById("ms-stack-vis");
+        const memOut = document.getElementById("ms-mem-out");
+        if (vis) vis.innerHTML = `<span class="m-node-sub">Pilha vazia (desempilhado)</span>`;
+        if (memOut) memOut.textContent = "resultado = 20 ✓";
+        document.getElementById("ms-mem")?.classList.add("lit-done");
+      }, 1250);
+    }
+
+    document.getElementById("btnPathNative").addEventListener("click", () => {
+      magicFinalPath = "native";
+      paintFinal();
+    });
+    document.getElementById("btnPathStack").addEventListener("click", () => {
+      magicFinalPath = "stack";
+      paintFinal();
+    });
+
+    actions.innerHTML = `<button type="button" class="btn-tool btn-tool-primary btn-animated" id="btnReplayFinal">▶ Executar simulação</button>`;
+    document.getElementById("btnReplayFinal").addEventListener("click", paintFinal);
+  };
+
+  paintFinal();
+}

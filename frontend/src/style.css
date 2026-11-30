@@ -1519,3 +1519,1486 @@ tbody tr.row-active {
   border-left: none;
   border-top: none;
 }
+
+/* ===================================================================
+   ETAPA 5: TABELA DE SÍMBOLOS E DIFERENCIAÇÃO ACESSÍVEL DE ERROS
+   =================================================================== */
+
+:root,
+[data-theme="dark"] {
+  --err-lex: #f87171;
+  --err-lex-bg: rgba(248, 113, 113, 0.12);
+  --err-lex-border: rgba(248, 113, 113, 0.45);
+
+  --err-syn: #fbbf24;
+  --err-syn-bg: rgba(251, 191, 36, 0.12);
+  --err-syn-border: rgba(251, 191, 36, 0.45);
+
+  --err-sem: #c084fc;
+  --err-sem-bg: rgba(192, 132, 252, 0.13);
+  --err-sem-border: rgba(192, 132, 252, 0.48);
+}
+
+[data-theme="light"] {
+  --err-lex: #dc2626;
+  --err-lex-bg: rgba(220, 38, 38, 0.08);
+  --err-lex-border: rgba(220, 38, 38, 0.38);
+
+  --err-syn: #b45309;
+  --err-syn-bg: rgba(180, 83, 9, 0.09);
+  --err-syn-border: rgba(180, 83, 9, 0.4);
+
+  --err-sem: #7e22ce;
+  --err-sem-bg: rgba(126, 34, 206, 0.08);
+  --err-sem-border: rgba(126, 34, 206, 0.38);
+}
+
+/* Tags de categoria no menu Exemplos */
+.tag-lex {
+  background: var(--err-lex-bg);
+  color: var(--err-lex);
+}
+
+.tag-syn {
+  background: var(--err-syn-bg);
+  color: var(--err-syn);
+}
+
+.tag-sem {
+  background: var(--err-sem-bg);
+  color: var(--err-sem);
+}
+
+/* Banner de status para erros sintáticos e semânticos */
+.status-banner.warning {
+  background: var(--err-syn-bg);
+  color: var(--err-syn);
+  border: 1px solid var(--err-syn-border);
+}
+
+.status-banner.semantic {
+  background: var(--err-sem-bg);
+  color: var(--err-sem);
+  border: 1px solid var(--err-sem-border);
+}
+
+/* Painel de erros adaptado por fase */
+.error-panel.phase-sintatico {
+  border-color: var(--err-syn-border);
+}
+
+.error-panel.phase-sintatico .error-panel-header {
+  background: var(--err-syn-bg);
+  border-bottom-color: var(--err-syn-border);
+}
+
+.error-panel.phase-sintatico .error-panel-header h3 {
+  color: var(--err-syn);
+}
+
+.error-panel.phase-sintatico .error-icon,
+.error-panel.phase-sintatico .error-count-badge {
+  background: var(--err-syn);
+  color: #091120;
+}
+
+.error-panel.phase-semantico {
+  border-color: var(--err-sem-border);
+}
+
+.error-panel.phase-semantico .error-panel-header {
+  background: var(--err-sem-bg);
+  border-bottom-color: var(--err-sem-border);
+}
+
+.error-panel.phase-semantico .error-panel-header h3 {
+  color: var(--err-sem);
+}
+
+.error-panel.phase-semantico .error-icon,
+.error-panel.phase-semantico .error-count-badge {
+  background: var(--err-sem);
+  color: #ffffff;
+}
+
+/* Cartões de erro clicáveis com diferenciação acessível (ícone + rótulo + borda + cor) */
+.error-card {
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.error-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+.error-card.error-lexico {
+  border-left: 4px solid var(--err-lex);
+}
+
+.error-card.error-sintatico {
+  border-left: 4px dashed var(--err-syn);
+}
+
+.error-card.error-semantico {
+  border-left: 4px solid var(--err-sem);
+}
+
+.error-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+}
+
+.error-kind-pill.kind-lexico {
+  background: var(--err-lex-bg);
+  color: var(--err-lex);
+  border: 1px solid var(--err-lex-border);
+}
+
+.error-kind-pill.kind-sintatico {
+  background: var(--err-syn-bg);
+  color: var(--err-syn);
+  border: 1px solid var(--err-syn-border);
+}
+
+.error-kind-pill.kind-semantico {
+  background: var(--err-sem-bg);
+  color: var(--err-sem);
+  border: 1px solid var(--err-sem-border);
+}
+
+.error-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.error-ast-badge {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.74rem;
+  color: var(--accent);
+  background: var(--primary-soft);
+  padding: 0.14rem 0.5rem;
+  border-radius: 6px;
+}
+
+.error-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  margin-top: 0.2rem;
+}
+
+.btn-mini-link {
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-alt);
+  color: var(--accent);
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-mini-link:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+/* === TABELA DE SÍMBOLOS POR ESCOPO === */
+.symbols-warning-notice {
+  margin-bottom: 0.85rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 10px;
+  background: var(--err-sem-bg);
+  border: 1px solid var(--err-sem-border);
+  color: var(--err-sem);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.scope-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 0.15rem;
+}
+
+.scope-group {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.scope-group-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--bg-surface-alt);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.scope-name {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.scope-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.scope-level-badge {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.72rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--accent);
+}
+
+.scope-table-wrap {
+  overflow-x: auto;
+}
+
+.scope-table-wrap table {
+  font-size: 0.82rem;
+}
+
+.etac-pill {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.14rem 0.48rem;
+  border-radius: 6px;
+  background: var(--primary-soft);
+  color: var(--accent);
+}
+
+.sym-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.sym-flag {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.14rem 0.46rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.flag-ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.flag-warn {
+  background: var(--err-syn-bg);
+  color: var(--err-syn);
+}
+
+.flag-muted {
+  background: var(--bg-surface-alt);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+}
+
+.flag-shadow {
+  background: var(--err-sem-bg);
+  color: var(--err-sem);
+  border: 1px solid var(--err-sem-border);
+}
+
+.symbol-row.selected-symbol {
+  background: var(--primary-soft) !important;
+  outline: 1px solid var(--primary);
+}
+
+/* Lista estruturada dentro do balão do tutorial */
+.tour-tooltip {
+  width: min(395px, calc(100vw - 24px));
+}
+
+.tour-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.tour-item {
+  display: block;
+  position: relative;
+  padding-left: 0.9rem;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: var(--text-muted);
+}
+
+.tour-item::before {
+  content: "▸";
+  position: absolute;
+  left: 0;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.tour-item strong {
+  color: var(--text-main);
+}
+
+.tour-item code {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.78rem;
+  color: var(--accent);
+  background: var(--primary-soft);
+  padding: 0.05rem 0.32rem;
+  border-radius: 4px;
+}
+
+/* === BOTÃO "COMO UTILIZAR" ACOPLADO NO TOPO ESQUERDO === */
+.top-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.hero-actions.docked-out {
+  max-height: 0;
+  opacity: 0;
+  margin-top: 0;
+  pointer-events: none;
+}
+
+.btn-how-to.docked {
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.38rem 0.85rem;
+  border-radius: 999px;
+  box-shadow: none;
+  background: var(--primary-soft);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.btn-how-to.docked:hover {
+  background: color-mix(in srgb, var(--primary) 24%, transparent);
+  border-color: var(--primary);
+}
+
+/* ===================================================================
+   SOBRE COMPILADORES: BORDA RGB, DROPDOWN DUAL E MODO MÁGICO (8 FASES)
+   =================================================================== */
+
+/* --- Botão com Borda RGB Animada Circulando --- */
+.btn-rgb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  border-radius: 11px;
+  background: transparent;
+  overflow: hidden;
+  font-family: inherit;
+  cursor: pointer;
+  isolation: isolate;
+}
+
+.btn-rgb::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 340px;
+  height: 340px;
+  background: conic-gradient(
+    from 0deg,
+    #ff3b5c,
+    #ff9f1c,
+    #facc15,
+    #22c55e,
+    #06b6d4,
+    #3b82f6,
+    #a855f7,
+    #ec4899,
+    #ff3b5c
+  );
+  transform: translate(-50%, -50%) rotate(0deg);
+  animation: rgbBorderSpin 3.2s linear infinite;
+  z-index: 0;
+}
+
+.btn-rgb .rgb-btn-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.46rem 0.95rem;
+  border-radius: 9px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.86rem;
+  font-weight: 600;
+  transition: background-color 0.2s ease;
+}
+
+.btn-rgb:hover .rgb-btn-content {
+  background: var(--bg-surface-alt);
+}
+
+@keyframes rgbBorderSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* --- Dropdown Dual (Opções -> Modo Teórico) --- */
+.about-panel {
+  width: min(325px, calc(100vw - 2rem));
+  transition: opacity 0.26s ease,
+              transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0.26s ease,
+              width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.about-panel.theory-expanded {
+  width: min(500px, calc(100vw - 2rem));
+}
+
+.about-menu-body {
+  padding: 1rem 1.1rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.about-menu-hint {
+  font-size: 0.83rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.about-option-card {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  text-align: left;
+  padding: 0.8rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-alt);
+  color: var(--text-main);
+  font-family: inherit;
+}
+
+.about-option-card:hover {
+  border-color: var(--primary);
+  background: var(--bg-hover);
+}
+
+.btn-rgb-card {
+  width: 100%;
+  border-radius: 12px;
+}
+
+.btn-rgb-card::before {
+  width: 440px;
+  height: 440px;
+}
+
+.btn-rgb-card .option-rgb-layout {
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 10px;
+}
+
+.option-icon {
+  font-size: 1.35rem;
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+
+.option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.option-text strong {
+  font-size: 0.9rem;
+  color: var(--text-main);
+}
+
+.option-text small {
+  font-size: 0.77rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.theory-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.btn-back-menu {
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.btn-back-menu:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.about-panel-body code {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.8rem;
+  color: var(--accent);
+  background: var(--primary-soft);
+  padding: 0.08rem 0.35rem;
+  border-radius: 5px;
+}
+
+.btn-inline-magic {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.38rem 0.78rem;
+  border-radius: 8px;
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.btn-inline-magic:hover {
+  background: var(--primary-hover);
+}
+
+/* --- Modal Central: Modo Mágico --- */
+.magic-modal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  animation: magicFadeIn 0.24s ease;
+}
+
+.magic-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 9, 20, 0.78);
+  backdrop-filter: blur(5px);
+}
+
+.magic-modal {
+  position: relative;
+  z-index: 2210;
+  width: min(940px, 100%);
+  max-height: calc(100vh - 2rem);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: magicPopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes magicFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes magicPopIn {
+  from { opacity: 0; transform: scale(0.95) translateY(14px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.magic-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.35rem;
+  background: var(--bg-surface-alt);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.magic-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.magic-title-group h2 {
+  font-size: 1.15rem;
+  color: var(--text-main);
+}
+
+.magic-macro-badge {
+  align-self: flex-start;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.16rem 0.58rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+}
+
+.magic-macro-badge.badge-end {
+  background: var(--err-syn-bg);
+  color: var(--err-syn);
+  border-color: var(--err-syn-border);
+}
+
+.magic-macro-badge.badge-post {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+}
+
+.magic-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.magic-step-pill {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+}
+
+/* Stepper das 8 Fases */
+.magic-stepper {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 0.35rem;
+  padding: 0.65rem 1.35rem;
+  background: var(--bg-input);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.magic-step-dot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.18rem;
+  padding: 0.32rem 0.2rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  font-family: inherit;
+  font-size: 0.68rem;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.magic-step-dot:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.magic-step-dot.done {
+  color: var(--success);
+}
+
+.magic-step-dot.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.magic-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.7rem;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-color);
+}
+
+.magic-step-dot.active .magic-step-num {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.magic-step-dot.done .magic-step-num {
+  background: var(--success-soft);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+/* Barra de Código-Exemplo Contínuo */
+.magic-source-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.55rem 1.35rem;
+  background: var(--bg-surface-alt);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.magic-source-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.magic-source-code {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.92rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.magic-src-hl {
+  background: color-mix(in srgb, var(--primary) 35%, transparent);
+  color: var(--text-main);
+  border-bottom: 2px solid var(--primary);
+  border-radius: 4px;
+  padding: 0.05rem 0.16rem;
+}
+
+.magic-src-err {
+  background: var(--err-sem-bg);
+  color: var(--err-sem);
+  border-bottom: 2px solid var(--err-sem);
+  border-radius: 4px;
+  padding: 0.05rem 0.16rem;
+  font-weight: 700;
+}
+
+/* Palco Animado */
+.magic-stage {
+  flex: 1;
+  min-height: 295px;
+  overflow-y: auto;
+  padding: 1.25rem 1.35rem;
+  background: var(--bg-input);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+}
+
+/* Legenda Didática e Botões de Interação */
+.magic-caption-box {
+  padding: 0.95rem 1.35rem;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}
+
+.magic-didactic-text {
+  flex: 1;
+  min-width: 240px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.magic-didactic-text strong {
+  color: var(--text-main);
+}
+
+.magic-stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.magic-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1.35rem;
+  background: var(--bg-surface-alt);
+  border-top: 1px solid var(--border-color);
+}
+
+.magic-kbd-hint {
+  font-size: 0.74rem;
+  color: var(--text-soft);
+}
+
+/* ===================================================================
+   ANIMAÇÕES ESPECÍFICAS DAS 8 FASES NO PALCO
+   =================================================================== */
+
+/* --- Fase 1: Scanner (Feixe + Tokens) --- */
+.m-scan-track {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0.95rem 1.2rem;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-family: 'Fira Code', monospace;
+  font-size: 1.08rem;
+  overflow: hidden;
+}
+
+.m-scan-beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  left: -50px;
+  background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.55), transparent);
+  pointer-events: none;
+}
+
+.m-scan-beam.sweeping {
+  animation: magicBeamSweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes magicBeamSweep {
+  from { left: -50px; }
+  to { left: calc(100% + 10px); }
+}
+
+.m-space-char {
+  display: inline-block;
+  padding: 0 0.18rem;
+  color: var(--text-soft);
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.m-space-char.evaporated {
+  opacity: 0.15;
+  transform: translateY(-6px);
+}
+
+.m-token-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.m-tok-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.45rem 0.72rem;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-family: 'Fira Code', monospace;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(10px) scale(0.92);
+  transition: opacity 0.28s ease, transform 0.28s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.m-tok-chip.revealed {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.m-tok-chip:hover,
+.m-tok-chip.selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+.m-tok-lex {
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.m-tok-cat {
+  font-size: 0.64rem;
+  color: var(--text-soft);
+}
+
+.m-info-strip {
+  text-align: center;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.8rem;
+  color: var(--accent);
+  background: var(--primary-soft);
+  padding: 0.48rem 0.85rem;
+  border-radius: 8px;
+}
+
+/* --- Fase 2: Parser (Moldes EBNF + Precedência) --- */
+.m-ebnf-rule {
+  text-align: center;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.82rem;
+  color: var(--accent);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  padding: 0.45rem 0.85rem;
+  border-radius: 8px;
+}
+
+.m-slots-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+}
+
+.m-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 105px;
+  padding: 0.65rem 0.8rem;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 2px solid var(--border-color);
+  opacity: 0.35;
+  transform: translateY(8px);
+  transition: all 0.32s ease;
+}
+
+.m-slot.matched {
+  opacity: 1;
+  transform: translateY(0);
+  border-color: var(--success);
+  box-shadow: 0 0 12px var(--success-soft);
+}
+
+.m-slot.slot-error {
+  opacity: 1;
+  transform: translateY(0);
+  border-style: dashed;
+  border-color: var(--err-syn);
+  background: var(--err-syn-bg);
+  animation: magicShake 0.4s ease;
+}
+
+@keyframes magicShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+.m-slot-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  color: var(--text-soft);
+  font-weight: 700;
+}
+
+.m-slot-val {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.m-slot-status {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.m-slot.slot-error .m-slot-status {
+  color: var(--err-syn);
+}
+
+.m-prec-box {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.65rem 1rem;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-family: 'Fira Code', monospace;
+  font-size: 0.85rem;
+}
+
+.m-prec-pill {
+  padding: 0.22rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* --- Fases 3, 4 e 5: Árvore AST Visual --- */
+.m-split-layout {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.m-ast-board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+
+.m-ast-level {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.m-ast-branch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.m-ast-connector {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.75rem;
+  color: var(--text-soft);
+  line-height: 1;
+}
+
+.m-ast-node {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.14rem;
+  padding: 0.42rem 0.78rem;
+  border-radius: 10px;
+  background: var(--bg-surface-alt);
+  border: 1.5px solid var(--border-strong);
+  font-family: 'Fira Code', monospace;
+  font-size: 0.78rem;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all 0.22s ease;
+}
+
+.m-ast-node:hover {
+  border-color: var(--primary);
+  transform: translateY(-2px);
+}
+
+.m-ast-node.active-node {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--primary) 40%, transparent);
+}
+
+.m-ast-node.sem-ok {
+  border-color: var(--success);
+  box-shadow: 0 0 10px var(--success-soft);
+}
+
+.m-ast-node.sem-pulse {
+  border-color: var(--err-sem);
+  background: var(--err-sem-bg);
+  box-shadow: 0 0 14px var(--err-sem-bg);
+}
+
+.m-ast-node.sem-fail {
+  border-color: var(--err-lex);
+  background: var(--err-lex-bg);
+  animation: magicShake 0.4s ease;
+}
+
+.m-node-sub {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.m-node-type-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--accent);
+}
+
+.m-node-type-tag.tag-float {
+  background: var(--err-sem-bg);
+  color: var(--err-sem);
+}
+
+.m-side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+
+.m-side-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.m-sym-card {
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  font-family: 'Fira Code', monospace;
+  font-size: 0.78rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.m-verdict-badge {
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.m-verdict-badge.ok {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid color-mix(in srgb, var(--success) 40%, transparent);
+}
+
+.m-verdict-badge.fail {
+  background: var(--err-sem-bg);
+  color: var(--err-sem);
+  border: 1px solid var(--err-sem-border);
+}
+
+/* --- Fases 5 e 6: ETAC e Otimização --- */
+.m-etac-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.m-etac-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1.5px solid var(--border-color);
+  font-family: 'Fira Code', monospace;
+  font-size: 0.86rem;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.m-etac-line:hover,
+.m-etac-line.active-line {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.m-etac-line.eliminated {
+  opacity: 0.38;
+  text-decoration: line-through;
+  border-style: dashed;
+}
+
+.m-etac-line.optimized-final {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--text-main);
+  font-weight: 700;
+  transform: scale(1.02);
+}
+
+.m-opt-metrics {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.m-metric-pill {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.m-metric-pill.good {
+  background: var(--success-soft);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+/* --- Fases 7 e 8: Pipeline Back-end, Programa Objeto, Linker e Stack --- */
+.m-pipeline-flow {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.m-pipe-box {
+  flex: 1;
+  min-width: 155px;
+  max-width: 245px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.8rem;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  opacity: 0.35;
+  transform: translateY(8px);
+  transition: all 0.35s ease;
+}
+
+.m-pipe-box.lit {
+  opacity: 1;
+  transform: translateY(0);
+  border-color: var(--primary);
+  box-shadow: var(--shadow-md);
+}
+
+.m-pipe-box.lit-end {
+  opacity: 1;
+  transform: translateY(0);
+  border-color: var(--err-syn);
+  box-shadow: 0 0 14px var(--err-syn-bg);
+}
+
+.m-pipe-box.lit-done {
+  opacity: 1;
+  transform: translateY(0);
+  border-color: var(--success);
+  box-shadow: 0 0 14px var(--success-soft);
+}
+
+.m-pipe-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.m-pipe-code {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--text-main);
+  background: var(--bg-input);
+  border-radius: 8px;
+  padding: 0.5rem 0.6rem;
+  white-space: pre-wrap;
+}
+
+.m-pipe-arrow {
+  display: flex;
+  align-items: center;
+  font-size: 1.2rem;
+  color: var(--text-soft);
+  font-weight: 700;
+}
+
+.m-end-banner {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 10px;
+  background: var(--err-syn-bg);
+  border: 1px solid var(--err-syn-border);
+  color: var(--err-syn);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+/* Alternador Caminho Nativo vs Stack na Fase 8 */
+.m-path-switch {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.m-path-btn {
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.42rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.m-path-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.m-app-window {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--success);
+  background: var(--bg-input);
+}
+
+.m-app-bar {
+  padding: 0.28rem 0.6rem;
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.m-app-out {
+  padding: 0.55rem 0.65rem;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.8rem;
+  color: var(--text-main);
+}
+
+/* Visual da Pilha (Stack Machine na Fase 8) */
+.m-stack-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 92px;
+  padding: 0.45rem;
+  border: 2px solid var(--border-strong);
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  background: var(--bg-input);
+  gap: 0.3rem;
+}
+
+.m-stack-item {
+  width: 90%;
+  text-align: center;
+  padding: 0.35rem;
+  border-radius: 6px;
+  background: var(--primary);
+  color: #ffffff;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.82rem;
+  font-weight: 700;
+  animation: fadeSlideUp 0.28s ease;
+}
+
+@media (max-width: 780px) {
+  .magic-stepper {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .m-split-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .magic-kbd-hint {
+    display: none;
+  }
+}

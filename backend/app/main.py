@@ -1,3 +1,4 @@
+import logging
 from collections import Counter
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -5,13 +6,20 @@ from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 from app.scanner import Scanner
 from app.parser import Parser
+from app.semantic import SemanticAnalyzer
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+logger = logging.getLogger("compilador.api")
 
 MAX_CODE_LENGTH = 20000
 
 app = FastAPI(
     title="TAC to Stack Playground API",
     description="Backend para o compilador educacional Mini-C para ETAC",
-    version="4.1.0",
+    version="5.0.0",
 )
 
 app.add_middleware(
@@ -50,6 +58,7 @@ def _enriquecer_erros_lexicos(erros):
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
+    logger.error("[API] Erro interno não tratado: %s", type(exc).__name__)
     return JSONResponse(
         status_code=500,
         content={"sucesso": False, "mensagem": "Erro interno inesperado no servidor."},
@@ -76,6 +85,7 @@ def analyze_code(payload: CodePayload):
         )
 
     codigo_normalizado = payload.codigo.replace("\r\n", "\n")
+    logger.info("[API] Análise iniciada (%d caracteres).", len(codigo_normalizado))
 
     # Etapa 3: Análise Léxica (Scanner preservado)
     scanner = Scanner(codigo_normalizado)
@@ -83,6 +93,12 @@ def analyze_code(payload: CodePayload):
     lexico_sucesso = len(scanner.erros) == 0
     contagem_tokens = dict(Counter(t["tipo"] for t in scanner.tokens))
     erros_lexicos = _enriquecer_erros_lexicos(scanner.erros)
+    logger.info(
+        "[LEXICO] sucesso=%s | tokens=%d | erros=%d",
+        lexico_sucesso,
+        len(scanner.tokens),
+        len(erros_lexicos),
+    )
 
     response = {
         "lexico": {
@@ -96,6 +112,12 @@ def analyze_code(payload: CodePayload):
             "ast": None,
             "erros": [],
         },
+        "semantico": {
+            "sucesso": False,
+            "executado": False,
+            "tabelaSimbolos": [],
+            "erros": [],
+        },
     }
 
     # Etapa 4: Análise Sintática (só executa se não houver erros léxicos)
@@ -103,11 +125,29 @@ def analyze_code(payload: CodePayload):
         parser = Parser(scanner.tokens)
         ast = parser.parse()
         sintatico_sucesso = len(parser.erros) == 0
+        logger.info(
+            "[SINTATICO] sucesso=%s | erros=%d",
+            sintatico_sucesso,
+            len(parser.erros),
+        )
 
         response["sintatico"]["sucesso"] = sintatico_sucesso
         if sintatico_sucesso:
             response["sintatico"]["ast"] = ast
+
+            # Etapa 5: Análise Semântica (só executa com AST válida)
+            semantic = SemanticAnalyzer(ast)
+            resultado_semantico = semantic.analyze()
+            response["semantico"] = {
+                "sucesso": resultado_semantico["sucesso"],
+                "executado": True,
+                "tabelaSimbolos": resultado_semantico["tabelaSimbolos"],
+                "erros": resultado_semantico["erros"],
+            }
         else:
             response["sintatico"]["erros"] = parser.erros
+            logger.info("[SEMANTICO] Ignorado devido a erro sintático.")
+    else:
+        logger.info("[SINTATICO/SEMANTICO] Ignorados devido a erro léxico.")
 
     return response

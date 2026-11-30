@@ -24,38 +24,89 @@
       </button>
 
       <div class="about-wrapper">
-        <button id="btnAboutCompilers" class="btn-outline btn-animated" onclick="toggleAboutPanel(event)" aria-expanded="false" aria-controls="aboutPanel">
-          📘 Sobre compiladores
+        <button
+          id="btnAboutCompilers"
+          type="button"
+          class="btn-rgb btn-animated"
+          onclick="toggleAboutPanel(event)"
+          aria-expanded="false"
+          aria-controls="aboutPanel"
+        >
+          <span class="rgb-btn-content">🪄 Sobre compiladores</span>
         </button>
 
-        <!-- Painel Flutuante Expansível (passa por cima da página) -->
+        <!-- Dropdown Expansível no Canto Superior Direito -->
         <aside id="aboutPanel" class="about-panel" aria-hidden="true">
-          <div class="about-panel-header">
-            <h3>Sobre Compiladores</h3>
-            <button class="btn-close-panel" onclick="closeAboutPanel()" aria-label="Fechar painel">&times;</button>
+          <!-- Visão 1: Menu de Escolha (sempre exibida ao abrir) -->
+          <div id="aboutMenuView" class="about-menu-view">
+            <div class="about-panel-header">
+              <h3>🪄 Sobre Compiladores</h3>
+              <button type="button" class="btn-close-panel" onclick="closeAboutPanel()" aria-label="Fechar menu">&times;</button>
+            </div>
+            <div class="about-menu-body">
+              <p class="about-menu-hint">Escolha como deseja explorar o funcionamento de um compilador:</p>
+
+              <button type="button" class="about-option-card btn-animated" onclick="showAboutTheory()">
+                <span class="option-icon">📖</span>
+                <span class="option-text">
+                  <strong>Modo Teórico</strong>
+                  <small>Resumo completo do código-fonte até o executável e máquina de pilha.</small>
+                </span>
+              </button>
+
+              <button type="button" id="btnMagicModeOption" class="btn-rgb btn-rgb-card btn-animated" onclick="openMagicMode()">
+                <span class="rgb-btn-content option-rgb-layout">
+                  <span class="option-icon">🪄</span>
+                  <span class="option-text">
+                    <strong>Modo Mágico</strong>
+                    <small>Animação interativa em 8 etapas mostrando cada fase em ação.</small>
+                  </span>
+                </span>
+              </button>
+            </div>
           </div>
-          <div class="about-panel-body">
-            <p>
-              Um <strong>compilador</strong> é um programa que traduz código escrito em uma linguagem legível por humanos (<em>código-fonte</em>) para uma representação de nível mais baixo ou executável, verificando se o programa obedece às regras da linguagem.
-            </p>
 
-            <h4>Para que serve?</h4>
-            <ul>
-              <li><strong>Detectar erros cedo:</strong> identifica símbolos inválidos e estruturas gramaticais incorretas antes da execução.</li>
-              <li><strong>Estruturar o significado:</strong> transforma texto linear em estruturas hierárquicas (como árvores) fáceis de analisar e otimizar.</li>
-              <li><strong>Gerar código eficiente:</strong> prepara o programa para rodar em máquinas virtuais ou processadores reais.</li>
-            </ul>
+          <!-- Visão 2: Modo Teórico Expandido (no lugar do dropdown) -->
+          <div id="aboutTheoryView" class="about-theory-view hidden">
+            <div class="about-panel-header">
+              <div class="theory-header-left">
+                <button type="button" class="btn-back-menu" onclick="showAboutMenu()" title="Voltar às opções">← Opções</button>
+                <h3>📖 Modo Teórico</h3>
+              </div>
+              <button type="button" class="btn-close-panel" onclick="closeAboutPanel()" aria-label="Fechar painel">&times;</button>
+            </div>
+            <div class="about-panel-body">
+              <p>
+                Um <strong>compilador</strong> é um programa que traduz código escrito em uma linguagem legível por humanos (<em>código-fonte</em>) para uma representação de nível mais baixo, verificando se o programa obedece às regras léxicas, sintáticas e semânticas da linguagem.
+              </p>
 
-            <h4>Fases principais</h4>
-            <ol>
-              <li><strong>Análise Léxica (Scanner):</strong> lê o código caractere a caractere e agrupa palavras válidas em <em>tokens</em>.</li>
-              <li><strong>Análise Sintática (Parser):</strong> verifica se a sequência de tokens respeita a gramática (EBNF) e constrói a <em>Árvore Sintática Abstrata (AST)</em>.</li>
-              <li><strong>Análise Semântica:</strong> valida tipos, escopos e declarações de variáveis.</li>
-              <li><strong>Geração de Código Intermediário / Final:</strong> traduz a AST para instruções como <em>ETAC</em> e máquina de pilha.</li>
-            </ol>
+              <h4>Para que serve?</h4>
+              <ul>
+                <li><strong>Detectar erros cedo:</strong> identifica símbolos inválidos, erros gramaticais e conflitos de tipo antes da execução.</li>
+                <li><strong>Estruturar o significado:</strong> transforma texto linear em árvores hierárquicas fáceis de validar e otimizar.</li>
+                <li><strong>Preparar para execução eficiente:</strong> traduz abstrações humanas em instruções simples para processadores ou máquinas virtuais.</li>
+              </ul>
 
-            <div class="about-note">
-              Neste ambiente (<strong>TAC to Stack Playground</strong>), você acompanha visualmente a jornada do código <strong>Mini-C</strong> passando pelo Scanner e pelo Parser até a construção da AST.
+              <h4>Fases dentro do Compilador</h4>
+              <ol>
+                <li><strong>Análise Léxica (Scanner):</strong> lê o código caractere a caractere, descarta espaços/comentários e agrupa lexemas em <em>tokens</em>.</li>
+                <li><strong>Análise Sintática (Parser) e AST:</strong> valida a ordem dos tokens conforme a gramática EBNF e constrói a <em>Árvore Sintática Abstrata (AST)</em>.</li>
+                <li><strong>Análise Semântica:</strong> confere declarações, escopos e compatibilidade de tipos, montando a <em>Tabela de Símbolos</em>.</li>
+                <li><strong>Código Intermediário (ETAC):</strong> lineariza a árvore em instruções simples de três endereços usando variáveis temporárias (<code>t1</code>, <code>t2</code>).</li>
+                <li><strong>Otimização de Código:</strong> reduz instruções e pré-calcula constantes (<em>constant folding</em>) mantendo exatamente o mesmo resultado.</li>
+                <li><strong>Geração de Código e Programa Objeto:</strong> gera Assembly/código de máquina que o Montador (<em>Assembler</em>) converte em <strong>Programa Objeto</strong> (<code>.o</code> / <code>.obj</code>). <em>Aqui termina o trabalho do compilador</em>, mas o arquivo ainda não roda sozinho.</li>
+              </ol>
+
+              <h4>Do Programa Objeto até um Programa Usável</h4>
+              <ul>
+                <li><strong>Caminho Nativo (C / C++):</strong> o <strong>Ligador (Linker)</strong> une o programa objeto às bibliotecas do sistema gerando o <strong>Executável</strong> (<code>.exe</code> / ELF). Depois, o <strong>Carregador (Loader)</strong> coloca o executável na memória RAM para rodar na CPU.</li>
+                <li><strong>Caminho Máquina Virtual / Pilha (Stack):</strong> linguagens como Java, WebAssembly e este playground geram instruções de pilha (<code>PUSH</code>, <code>ADD</code>, <code>STORE</code>) executadas diretamente por uma <strong>Máquina Virtual de Pilha</strong>, dispensando o executável nativo.</li>
+              </ul>
+
+              <div class="about-note">
+                Quer ver todas essas etapas acontecendo ao vivo sobre <code>int resultado = 10 + 5 * 2;</code>?
+                <button type="button" class="btn-inline-magic" onclick="openMagicMode()">🪄 Abrir Modo Mágico</button>
+              </div>
             </div>
           </div>
         </aside>
@@ -126,24 +177,31 @@
                   <span class="item-tag tag-valid">Válido</span>
                 </button>
                 <button type="button" class="dropdown-item" onclick="selectExample('ex3')">
-                  <span class="item-title">Declarações e Tipos ETAC</span>
+                  <span class="item-title">Escopos, Sombreamento e Tipos ETAC</span>
                   <span class="item-tag tag-valid">Válido</span>
                 </button>
                 <div class="dropdown-divider"></div>
                 <button type="button" class="dropdown-item" onclick="selectExample('ex4')">
-                  <span class="item-title">Erro Léxico Imposto (@ e #)</span>
-                  <span class="item-tag tag-error">Erro Léxico</span>
+                  <span class="item-title">Erro Léxico (@ e #)</span>
+                  <span class="item-tag tag-lex">Léxico</span>
                 </button>
                 <button type="button" class="dropdown-item" onclick="selectExample('ex5')">
-                  <span class="item-title">Erro Sintático (Falta ponto e vírgula)</span>
-                  <span class="item-tag tag-error">Erro Sintático</span>
+                  <span class="item-title">Erro Sintático (Falta ';')</span>
+                  <span class="item-tag tag-syn">Sintático</span>
                 </button>
                 <button type="button" class="dropdown-item" onclick="selectExample('ex6')">
-                  <span class="item-title">Erro Sintático (else sem if)</span>
-                  <span class="item-tag tag-error">Erro Sintático</span>
+                  <span class="item-title">Erro Semântico (Não declarada)</span>
+                  <span class="item-tag tag-sem">Semântico</span>
+                </button>
+                <button type="button" class="dropdown-item" onclick="selectExample('ex7')">
+                  <span class="item-title">Erro Semântico (Tipos e Condição)</span>
+                  <span class="item-tag tag-sem">Semântico</span>
+                </button>
+                <button type="button" class="dropdown-item" onclick="selectExample('ex8')">
+                  <span class="item-title">Erro Semântico (Não inicializada / Escopo)</span>
+                  <span class="item-tag tag-sem">Semântico</span>
                 </button>
               </div>
-            </div>
 
             <!-- Canto inferior direito: Botão Executar -->
             <button id="btnAnalyze" type="button" class="btn-primary btn-animated" onclick="analyzeCode()">
@@ -169,7 +227,7 @@
       <!-- Coluna Direita (aparece animada à direita com abas de funções) -->
       <section class="right-column" id="rightColumn" aria-label="Painel de Resultados">
         <div class="results-card" id="resultsPanel">
-          <!-- Abas de Funções -->
+         <!-- Abas de Funções -->
           <div class="tabs-bar" role="tablist" id="tabsBar">
             <button
               type="button"
@@ -190,6 +248,16 @@
               onclick="switchTab('ast')"
             >
               Árvore AST <span class="tab-badge" id="tabAstBadge">—</span>
+            </button>
+            <button
+              type="button"
+              class="tab-btn btn-animated"
+              data-tab="simbolos"
+              role="tab"
+              aria-selected="false"
+              onclick="switchTab('simbolos')"
+            >
+              Tabela de Símbolos <span class="tab-badge" id="tabSymbolsBadge">0</span>
             </button>
           </div>
 
@@ -310,6 +378,24 @@
             </div>
           </div>
 
+          <!-- Conteúdo da Aba 3: Tabela de Símbolos (Etapa 5) -->
+          <div class="tab-pane" id="pane-simbolos" role="tabpanel">
+            <div class="empty-state" id="symbolsEmptyState">
+              <div class="empty-icon">📑</div>
+              <p class="empty-title" id="symbolsEmptyTitle">Digite o seu código antes</p>
+              <p class="empty-desc" id="symbolsEmptyDesc">A tabela de símbolos organizada por escopo aparecerá aqui após a análise semântica.</p>
+            </div>
+
+            <div id="symbolsContent" class="pane-content hidden">
+              <div id="symbolsWarningNotice" class="symbols-warning-notice hidden"></div>
+              <div class="category-summary" id="symbolsSummary"></div>
+              <div class="subpanel-label">
+                Símbolos por escopo (clique em uma linha para destacar a declaração no editor)
+              </div>
+              <div id="symbolsScopeList" class="scope-list"></div>
+            </div>
+          </div>
+
     <footer class="app-footer">
       <p>Disciplina de Compiladores &bull; TAC to Stack Playground</p>
     </footer>
@@ -339,6 +425,53 @@
           Avançar ▶
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Tela Modal Central: Modo Mágico (Animação Didática em 8 Etapas) -->
+  <div id="magicModalLayer" class="magic-modal-layer hidden" role="dialog" aria-modal="true" aria-labelledby="magicStageTitle">
+    <div class="magic-backdrop" onclick="closeMagicMode()"></div>
+
+    <div class="magic-modal" onclick="event.stopPropagation()">
+      <header class="magic-header">
+        <div class="magic-title-group">
+          <span class="magic-macro-badge" id="magicMacroBadge">Front-end (Compilador)</span>
+          <h2 id="magicStageTitle">1. Análise Léxica (Scanner)</h2>
+        </div>
+        <div class="magic-header-right">
+          <span class="magic-step-pill" id="magicStepPill">Etapa 1 / 8</span>
+          <button type="button" class="btn-close-panel" onclick="closeMagicMode()" aria-label="Fechar Modo Mágico">&times;</button>
+        </div>
+      </header>
+
+      <!-- Barra de Progresso Clicável das 8 Etapas -->
+      <nav class="magic-stepper" id="magicStepper" aria-label="Fases do compilador"></nav>
+
+      <!-- Código-Exemplo Contínuo -->
+      <div class="magic-source-bar">
+        <span class="magic-source-label">Código-exemplo:</span>
+        <code id="magicSourceCode" class="magic-source-code">int resultado = 10 + 5 * 2;</code>
+      </div>
+
+      <!-- Palco Animado Interativo -->
+      <div class="magic-stage" id="magicStage"></div>
+
+      <!-- Texto Didático + Controles de Interação da Fase -->
+      <div class="magic-caption-box">
+        <p id="magicDidacticText" class="magic-didactic-text"></p>
+        <div id="magicStageActions" class="magic-stage-actions"></div>
+      </div>
+
+      <!-- Navegação entre Fases -->
+      <footer class="magic-footer">
+        <button type="button" id="btnMagicPrev" class="btn-tool btn-animated" onclick="moveMagicStep(-1)">
+          ◀ Fase anterior
+        </button>
+        <span class="magic-kbd-hint">Dica: use ← → para navegar ou Esc para fechar</span>
+        <button type="button" id="btnMagicNext" class="btn-primary btn-animated" onclick="moveMagicStep(1)">
+          Próxima fase ▶
+        </button>
+      </footer>
     </div>
   </div>
 

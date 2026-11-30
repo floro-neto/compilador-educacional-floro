@@ -1,4 +1,4 @@
-# TAC to Stack Playground — Compilador Educacional
+# CompilaVis — Compilador Educacional
 
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -10,9 +10,8 @@
 
 ## 1. Sobre o Projeto
 
-Software educacional concebido como trabalho prático da disciplina de **Compiladores**. O projeto é fundamentado no artigo acadêmico **TAC to Stack Playground**. 
+O **CompilaVis** é um software educacional concebido como trabalho prático da disciplina de **Compiladores**, oferecendo um ambiente web interativo onde alunos programam em **Mini-C** com visualização passo a passo das fases de compilação voltadas à tradução para **ETAC** (Extended Three-Address Code) e execução em Máquina de Pilha (Stack Machine).
 
-O objetivo é criar um ambiente web interativo onde alunos possam programar em **Mini-C**, que será traduzido para **ETAC** (Extended Three-Address Code) e, por fim, executado visualmente em uma Máquina de Pilha (Stack Machine).
 
 ### 1.1 Escopo da Etapa Atual (Etapa 5 — Análise Semântica e Diferenciais Didáticos)
 Na quinta etapa, o compilador consolidou o pipeline completo de análise (**Análise Léxica → Análise Sintática → Análise Semântica**) com foco em transparência didática:

@@ -3002,3 +3002,722 @@ tbody tr.row-active {
     display: none;
   }
 }
+
+/* ===================================================================
+   RESPONSIVIDADE MOBILE (TABLETS <= 960px E SMARTPHONES <= 640px)
+   =================================================================== */
+
+/* Melhorias gerais para telas sensíveis ao toque */
+button,
+.dropdown-item,
+.ast-node-label,
+.code-tok {
+  touch-action: manipulation;
+}
+
+@media (max-width: 960px) {
+  .app-shell {
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .workspace.expanded {
+    flex-direction: column;
+    gap: 1.15rem;
+  }
+
+  .workspace.expanded .left-column,
+  .workspace.expanded .right-column {
+    width: 100%;
+    transform: none;
+  }
+
+  .results-card {
+    min-height: 320px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* --- Barra Superior Compacta --- */
+  .top-bar {
+    padding: 0.6rem 0.75rem;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .top-left,
+  .top-right {
+    gap: 0.4rem;
+  }
+
+  .status-pill {
+    font-size: 0.74rem;
+    padding: 0.3rem 0.6rem;
+  }
+
+  .btn-how-to.docked {
+    font-size: 0.74rem;
+    padding: 0.3rem 0.65rem;
+  }
+
+  /* No mobile, o botão de tema mostra apenas o ícone (☀️/🌙) para liberar espaço */
+  #themeLabel {
+    display: none;
+  }
+
+  .btn-ghost {
+    padding: 0.42rem 0.62rem;
+  }
+
+  .btn-rgb .rgb-btn-content {
+    font-size: 0.76rem;
+    padding: 0.38rem 0.68rem;
+  }
+
+  /* --- Dropdown "Sobre Compiladores" centralizado na largura da tela --- */
+  .about-panel,
+  .about-panel.theory-expanded {
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    max-height: calc(100dvh - 5.5rem);
+    transform-origin: top center;
+  }
+
+  .about-panel-header {
+    padding: 0.8rem 0.95rem;
+  }
+
+  .about-panel-body {
+    padding: 0.95rem 1rem 1.15rem;
+    font-size: 0.85rem;
+  }
+
+  /* --- Cabeçalho e Editor --- */
+  .app-shell {
+    padding: 1rem 0.75rem 1.75rem;
+  }
+
+  .hero-header {
+    margin-bottom: 1.25rem;
+  }
+
+  .hero-badge {
+    font-size: 0.68rem;
+  }
+
+  .hero-subtitle {
+    font-size: 0.86rem;
+  }
+
+  .editor-header {
+    padding: 0.65rem 0.85rem;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .editor-body {
+    padding: 0.65rem 0.75rem 0.45rem;
+  }
+
+  /* 16px evita zoom automático indesejado no Safari/iOS ao focar o textarea */
+  #codeInput {
+    min-height: 220px;
+    padding: 0.75rem;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .editor-footer {
+    padding: 0.7rem 0.85rem 0.85rem;
+    gap: 0.5rem;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    font-size: 0.84rem;
+    padding: 0.56rem 0.95rem;
+  }
+
+  .dropdown-menu {
+    width: min(300px, calc(100vw - 2.2rem));
+    max-height: 55dvh;
+    overflow-y: auto;
+  }
+
+  /* --- Abas com Rolagem Horizontal Suave --- */
+  .tabs-bar {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 0.5rem 0.55rem 0;
+  }
+
+  .tabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 0.82rem;
+    padding: 0.58rem 0.78rem;
+  }
+
+  .tab-pane {
+    padding: 0.85rem;
+  }
+
+  .status-banner {
+    margin: 0.75rem 0.85rem 0;
+    font-size: 0.82rem;
+  }
+
+  .empty-state {
+    padding: 2.2rem 1rem;
+  }
+
+  /* --- Tabelas, Passo a Passo e Ferramentas --- */
+  .step-toolbar,
+  .ast-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .step-buttons,
+  .ast-toolbar-group {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .step-buttons .btn-tool,
+  .ast-toolbar-group .btn-tool {
+    flex: 1;
+    text-align: center;
+    padding: 0.46rem 0.55rem;
+    font-size: 0.76rem;
+  }
+
+  .step-indicator {
+    text-align: center;
+  }
+
+  .table-responsive,
+  .scope-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  thead th,
+  tbody td {
+    padding: 0.45rem 0.55rem;
+    font-size: 0.78rem;
+  }
+
+  .colored-code-view {
+    font-size: 0.8rem;
+    padding: 0.7rem 0.75rem;
+  }
+
+  /* --- Painel de Erros --- */
+  .error-list {
+    padding: 0.75rem;
+  }
+
+  .error-card {
+    padding: 0.75rem 0.8rem;
+  }
+
+  .error-card-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  /* --- Tutorial Guiado (Mobile Card) --- */
+  .tour-tooltip {
+    width: calc(100vw - 20px);
+    max-height: 46dvh;
+    overflow-y: auto;
+    padding: 0.9rem 1rem;
+  }
+
+  .tour-title {
+    font-size: 0.95rem;
+  }
+
+  .tour-text {
+    font-size: 0.83rem;
+  }
+
+  /* --- Modo Mágico (8 Etapas Adaptadas para Smartphone) --- */
+  .magic-modal-layer {
+    padding: 0.45rem;
+  }
+
+  .magic-modal {
+    max-height: calc(100dvh - 0.9rem);
+    border-radius: 14px;
+  }
+
+  .magic-header {
+    padding: 0.75rem 0.9rem;
+  }
+
+  .magic-title-group h2 {
+    font-size: 0.96rem;
+  }
+
+  .magic-step-pill {
+    font-size: 0.7rem;
+    padding: 0.2rem 0.5rem;
+  }
+
+  .magic-stepper {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.22rem;
+    padding: 0.45rem 0.65rem;
+  }
+
+  .magic-step-dot {
+    font-size: 0.62rem;
+    padding: 0.22rem 0.1rem;
+  }
+
+  .magic-source-bar {
+    padding: 0.45rem 0.75rem;
+    gap: 0.35rem;
+  }
+
+  .magic-source-code {
+    font-size: 0.8rem;
+    padding: 0.2rem 0.55rem;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .magic-stage {
+    min-height: 210px;
+    padding: 0.85rem 0.8rem;
+    justify-content: flex-start;
+  }
+
+  /* Fase 1: Scanner sem corte lateral */
+  .m-scan-track {
+    font-size: 0.82rem;
+    padding: 0.7rem 0.65rem;
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+
+  .m-tok-chip {
+    padding: 0.36rem 0.55rem;
+  }
+
+  .m-tok-lex {
+    font-size: 0.84rem;
+  }
+
+  /* Fase 2: Moldes EBNF */
+  .m-slot {
+    min-width: 86px;
+    flex: 1 1 42%;
+    padding: 0.5rem 0.55rem;
+  }
+
+  /* Fases 3, 4 e 5: Árvore AST compacta */
+  .m-ast-board {
+    padding: 0.65rem 0.5rem;
+    overflow-x: auto;
+  }
+
+  .m-ast-level {
+    gap: 0.55rem;
+  }
+
+  .m-ast-node {
+    padding: 0.34rem 0.55rem;
+    font-size: 0.72rem;
+  }
+
+  /* Fases 7 e 8: Pipeline empilhado verticalmente com setas para baixo (↓) */
+  .m-pipeline-flow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+  }
+
+  .m-pipe-box {
+    max-width: 100%;
+    width: 100%;
+    padding: 0.65rem 0.75rem;
+  }
+
+  .m-pipe-arrow {
+    justify-content: center;
+    transform: rotate(90deg);
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0.1rem 0;
+  }
+
+  .m-path-btn {
+    width: 100%;
+    font-size: 0.76rem;
+    padding: 0.4rem 0.7rem;
+  }
+
+  .magic-caption-box {
+    padding: 0.75rem 0.9rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
+  }
+
+  .magic-didactic-text {
+    min-width: 0;
+    font-size: 0.82rem;
+  }
+
+  .magic-stage-actions {
+    width: 100%;
+  }
+
+  .magic-stage-actions .btn-tool {
+    width: 100%;
+  }
+
+  .magic-footer {
+    padding: 0.65rem 0.9rem;
+  }
+
+  .magic-footer .btn-tool,
+  .magic-footer .btn-primary {
+    font-size: 0.8rem;
+    padding: 0.48rem 0.8rem;
+  }
+}
+
+@media (max-width: 390px) {
+  .status-text {
+    display: none;
+  }
+
+  .status-pill {
+    padding: 0.38rem 0.5rem;
+  }
+}
+
+/* ===================================================================
+   SUB-ABAS DA AST E ÁRVORE VISUAL (RAIZ NO TOPO -> FOLHAS NA BASE)
+   =================================================================== */
+
+.ast-subtabs {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.35rem;
+  margin-bottom: 0.8rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ast-subtabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ast-subtab-btn {
+  flex: 1;
+  white-space: nowrap;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.48rem 0.8rem;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.ast-subtab-btn:hover {
+  color: var(--text-main);
+  background: var(--bg-surface-alt);
+}
+
+.ast-subtab-btn.active {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 50%, transparent);
+  color: var(--accent);
+}
+
+/* Viewport rolável com legenda */
+.ast-visual-viewport {
+  position: relative;
+  overflow: auto;
+  max-height: 490px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.vtree-legend {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.48rem 0.85rem;
+  background: color-mix(in srgb, var(--bg-surface-alt) 92%, transparent);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.vleg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.vleg-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.vleg-dot.dot-root { background: var(--primary); }
+.vleg-dot.dot-stmt { background: var(--accent); }
+.vleg-dot.dot-op { background: var(--tok-op); }
+.vleg-dot.dot-leaf { background: var(--tok-delim); }
+
+/* Estrutura Top-Down com Conectores Ortogonais */
+.vtree {
+  --ast-zoom: 1;
+  display: inline-flex;
+  justify-content: center;
+  min-width: 100%;
+  padding: 1.35em 1.2em 1.6em;
+  font-size: calc(13px * var(--ast-zoom));
+  font-family: 'Fira Code', monospace;
+}
+
+.vtree ul {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  position: relative;
+  padding-top: 1.55em;
+  padding-left: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.vtree > ul {
+  padding-top: 0;
+}
+
+.vtree li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  padding: 1.55em 0.55em 0;
+  list-style: none;
+}
+
+.vtree > ul > li {
+  padding-top: 0;
+}
+
+/* Conectores horizontais e verticais entre irmãos */
+.vtree li::before,
+.vtree li::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 50%;
+  width: 50%;
+  height: 1.55em;
+  border-top: 2px solid var(--border-strong);
+  pointer-events: none;
+}
+
+.vtree li::after {
+  right: auto;
+  left: 50%;
+  border-left: 2px solid var(--border-strong);
+}
+
+.vtree li:first-child::before {
+  border: 0 none;
+}
+
+.vtree li:first-child::after {
+  border-radius: 6px 0 0 0;
+}
+
+.vtree li:last-child::after {
+  border: 0 none;
+}
+
+.vtree li:last-child::before {
+  border-right: 2px solid var(--border-strong);
+  border-radius: 0 6px 0 0;
+}
+
+.vtree li:only-child::before,
+.vtree li:only-child::after,
+.vtree > ul > li::before,
+.vtree > ul > li::after {
+  display: none;
+}
+
+.vtree li:only-child {
+  padding-top: 0;
+}
+
+/* Conector vertical saindo do nó pai para o bloco de filhos */
+.vtree ul ul::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
+  height: 1.55em;
+  border-left: 2px solid var(--border-strong);
+  pointer-events: none;
+}
+
+.vtree li.collapsed > ul {
+  display: none;
+}
+
+/* Cartão de cada nó da Árvore Visual */
+.vtree-node-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.vtree-card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.18em;
+  min-width: 5.2em;
+  padding: 0.48em 0.8em;
+  border-radius: 0.7em;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  color: var(--text-main);
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.vtree-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+  background: var(--bg-hover);
+}
+
+.vtree-card.selected {
+  border-color: var(--primary) !important;
+  background: var(--primary-soft) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+/* Categorias visuais (Raiz, Comandos, Operadores e Folhas) */
+.vtree-card.role-root {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, var(--bg-surface));
+}
+
+.vtree-card.role-stmt {
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--border-color));
+}
+
+.vtree-card.role-op {
+  border-color: color-mix(in srgb, var(--tok-op) 70%, var(--border-color));
+  background: color-mix(in srgb, var(--tok-op) 10%, var(--bg-surface));
+}
+
+.vtree-card.role-leaf {
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--tok-delim) 70%, var(--border-color));
+  background: color-mix(in srgb, var(--tok-delim) 11%, var(--bg-surface));
+  padding: 0.42em 0.9em;
+}
+
+.vtree-type {
+  font-size: 0.86em;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1.2;
+}
+
+.vtree-card.role-op .vtree-type {
+  color: var(--tok-op);
+}
+
+.vtree-card.role-leaf .vtree-type {
+  color: var(--tok-delim);
+}
+
+.vtree-sub {
+  font-size: 0.78em;
+  font-weight: 600;
+  color: var(--text-main);
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vtree-pos {
+  font-size: 0.66em;
+  color: var(--text-soft);
+}
+
+/* Botão discreto para recolher/expandir galhos na Árvore Visual */
+.vtree-toggle {
+  margin-top: -0.55em;
+  z-index: 2;
+  padding: 0.08em 0.48em;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-alt);
+  color: var(--text-muted);
+  font-family: 'Fira Code', monospace;
+  font-size: 0.68em;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.vtree-toggle:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .ast-subtab-btn {
+    font-size: 0.75rem;
+    padding: 0.44rem 0.65rem;
+  }
+
+  .ast-visual-viewport {
+    max-height: 410px;
+  }
+
+  .vtree {
+    padding: 1em 0.75em 1.25em;
+  }
+}

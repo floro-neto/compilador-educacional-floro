@@ -16,7 +16,8 @@ let isWorkspaceExpanded = false;
 let lastAnalysisData = null;
 let lastAnalyzedCode = "";
 let activeTokenStep = -1; // -1 = exibir todos os tokens
-let astTextMode = false;
+let astViewMode = "visual"; // "visual" | "list" | "text"
+let astZoomLevel = 1;
 let astNodeRegistry = new Map();
 let astNodeCounter = 0;
 
@@ -100,10 +101,15 @@ function toggleAboutPanel(event) {
   if (event) event.stopPropagation();
   const panel = document.getElementById("aboutPanel");
   const btn = document.getElementById("btnAboutCompilers");
+  const topBar = document.querySelector(".top-bar");
   pulseButton(btn);
   const willOpen = !panel.classList.contains("open");
   // Sempre retorna às duas opções ao abrir ou fechar
   showAboutMenu();
+  if (willOpen && topBar) {
+    const barBottom = Math.ceil(topBar.getBoundingClientRect().bottom + 8);
+    panel.style.top = `${barBottom}px`;
+  }
   panel.classList.toggle("open", willOpen);
   panel.setAttribute("aria-hidden", String(!willOpen));
   btn.setAttribute("aria-expanded", String(willOpen));
@@ -630,13 +636,94 @@ function syncTokenStepUI(shouldScroll = false) {
 }
 
 // ===================================================================
-// ABA 2: ÁRVORE AST INTERATIVA, VISÃO TEXTUAL E EXPORTAÇÃO JSON
+// ABA 2: ÁRVORE AST (VISUAL RAIZ->FOLHAS, LISTA HIERÁRQUICA E TEXTUAL)
 // ===================================================================
+
+function indexAstNodes(node) {
+  const nodeId = `ast-node-${++astNodeCounter}`;
+  node.__nodeId = nodeId;
+  astNodeRegistry.set(nodeId, node);
+  if (Array.isArray(node.filhos)) {
+    node.filhos.forEach((child) => indexAstNodes(child));
+  }
+}
+
+function getAstNodeRole(tipo) {
+  if (tipo === "PROGRAMA") return "role-root";
+  if (["ADICAO", "SUBTRACAO", "MULTIPLICACAO", "DIVISAO", "COMPARACAO"].includes(tipo)) {
+    return "role-op";
+  }
+  if (["NUMERO", "VARIAVEL"].includes(tipo)) return "role-leaf";
+  return "role-stmt";
+}
+
+function formatAstNodeSubtitle(node) {
+  const a = node.atributos || {};
+  if (node.tipo === "DECLARACAO") return `${a.tipoDado || ""} ${a.nome || ""}`.trim();
+  if (node.tipo === "ATRIBUICAO") return `${a.nome || ""} =`;
+  if (node.tipo === "NUMERO") return String(a.valor ?? "");
+  if (node.tipo === "VARIAVEL") return String(a.nome ?? "");
+  if (a.operador) return `op: ${a.operador}`;
+  if (node.tipo === "CONDICIONAL") return a.possuiElse ? "if / else" : "if";
+  if (node.tipo === "LACO") return a.estrutura || "while";
+  if (node.tipo === "BLOCO") return a.contexto || "{ ... }";
+  if (node.tipo === "PROGRAMA") {
+    const qtd = a.totalInstrucoes ?? (node.filhos ? node.filhos.length : 0);
+    return `${qtd} ${qtd === 1 ? "instrução" : "instruções"}`;
+  }
+  return "";
+}
+
+function buildAstVisualDom(node) {
+  const li = document.createElement("li");
+  const nodeId = node.__nodeId;
+  const filhos = Array.isArray(node.filhos) ? node.filhos : [];
+  const hasChildren = filhos.length > 0;
+  const roleClass = getAstNodeRole(node.tipo);
+  const subtitle = formatAstNodeSubtitle(node);
+  const posText = node.linha ? `L${node.linha}:C${node.coluna}` : "";
+
+  const wrap = document.createElement("div");
+  wrap.className = "vtree-node-wrap";
+
+  const card = document.createElement("div");
+  card.className = `vtree-card ${roleClass}`;
+  card.dataset.nodeId = nodeId;
+  card.innerHTML = `
+    <span class="vtree-type">${escapeHtml(node.tipo)}</span>
+    ${subtitle ? `<span class="vtree-sub">${escapeHtml(subtitle)}</span>` : ""}
+    ${posText ? `<span class="vtree-pos">${escapeHtml(posText)}</span>` : ""}
+  `;
+  card.onclick = () => selectAstNode(nodeId);
+  wrap.appendChild(card);
+
+  if (hasChildren) {
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "vtree-toggle";
+    toggle.textContent = "−";
+    toggle.title = "Recolher ou expandir subárvore";
+    toggle.onclick = (e) => {
+      e.stopPropagation();
+      const collapsed = li.classList.toggle("collapsed");
+      toggle.textContent = collapsed ? `+${filhos.length}` : "−";
+    };
+    wrap.appendChild(toggle);
+  }
+
+  li.appendChild(wrap);
+
+  if (hasChildren) {
+    const ul = document.createElement("ul");
+    filhos.forEach((child) => ul.appendChild(buildAstVisualDom(child)));
+    li.appendChild(ul);
+  }
+  return li;
+}
 
 function buildAstDom(node) {
   const li = document.createElement("li");
-  const nodeId = `ast-node-${++astNodeCounter}`;
-  astNodeRegistry.set(nodeId, node);
+  const nodeId = node.__nodeId;
 
   const hasChildren = Array.isArray(node.filhos) && node.filhos.length > 0;
   const attrs = node.atributos
@@ -675,7 +762,7 @@ function buildAstDom(node) {
     ${attrs ? `<span class="ast-attr">(${escapeHtml(attrs)})</span>` : ""}
     ${posText ? `<span class="ast-pos">${escapeHtml(posText)}</span>` : ""}
   `;
-  label.onclick = () => selectAstNode(nodeId, label);
+  label.onclick = () => selectAstNode(nodeId);
   row.appendChild(label);
   li.appendChild(row);
 
@@ -708,16 +795,52 @@ function buildAstAscii(node, prefix = "", isLast = true, isRoot = true) {
   return output;
 }
 
+function switchAstSubTab(mode) {
+  astViewMode = mode;
+
+  document.querySelectorAll(".ast-subtab-btn").forEach((btn) => {
+    const isActive = btn.dataset.astView === mode;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-selected", String(isActive));
+  });
+
+  document.getElementById("astVisualWrapper").classList.toggle("hidden", mode !== "visual");
+  document.getElementById("astTreeWrapper").classList.toggle("hidden", mode !== "list");
+  document.getElementById("astTextWrapper").classList.toggle("hidden", mode !== "text");
+
+  // Controles de expandir/recolher valem para Visual e Lista; Zoom vale só para Visual
+  const treeControls = document.getElementById("astTreeControls");
+  const zoomControls = document.getElementById("astZoomControls");
+  if (treeControls) treeControls.classList.toggle("hidden", mode === "text");
+  if (zoomControls) zoomControls.classList.toggle("hidden", mode !== "visual");
+}
+
+function applyAstZoom() {
+  const container = document.getElementById("astVisualContainer");
+  const resetBtn = document.getElementById("btnAstZoomReset");
+  if (container) container.style.setProperty("--ast-zoom", String(astZoomLevel));
+  if (resetBtn) resetBtn.textContent = `${Math.round(astZoomLevel * 100)}%`;
+}
+
+function adjustAstZoom(delta) {
+  astZoomLevel = Math.max(0.55, Math.min(1.5, Number((astZoomLevel + delta).toFixed(2))));
+  applyAstZoom();
+}
+
+function resetAstZoom() {
+  astZoomLevel = 1;
+  applyAstZoom();
+}
+
 function renderAstPanel(lexico, sintatico) {
-  const container = document.getElementById("astContainer");
-  container.innerHTML = "";
+  const listContainer = document.getElementById("astContainer");
+  const visualContainer = document.getElementById("astVisualContainer");
+  listContainer.innerHTML = "";
+  visualContainer.innerHTML = "";
   astNodeRegistry.clear();
   astNodeCounter = 0;
-  astTextMode = false;
+  resetAstZoom();
 
-  document.getElementById("astTreeWrapper").classList.remove("hidden");
-  document.getElementById("astTextWrapper").classList.add("hidden");
-  document.getElementById("btnAstToggleView").textContent = "Visão textual";
   document.getElementById("inspectorPlaceholder").classList.remove("hidden");
   document.getElementById("inspectorDetails").classList.add("hidden");
 
@@ -745,16 +868,32 @@ function renderAstPanel(lexico, sintatico) {
   document.getElementById("astEmptyState").classList.add("hidden");
   document.getElementById("astContent").classList.remove("hidden");
 
-  container.appendChild(buildAstDom(sintatico.ast));
+  // Indexa IDs únicos compartilhados entre Árvore Visual e Lista Hierárquica
+  indexAstNodes(sintatico.ast);
+
+  // Monta Árvore Visual (Raiz -> Folhas)
+  const rootUl = document.createElement("ul");
+  rootUl.appendChild(buildAstVisualDom(sintatico.ast));
+  visualContainer.appendChild(rootUl);
+
+  // Monta Lista Hierárquica e Visão Textual
+  listContainer.appendChild(buildAstDom(sintatico.ast));
   document.getElementById("astTextOutput").textContent = buildAstAscii(sintatico.ast).trimEnd();
+
+  switchAstSubTab(astViewMode || "visual");
 }
 
-function selectAstNode(nodeId, labelEl) {
+function selectAstNode(nodeId) {
   const node = astNodeRegistry.get(nodeId);
   if (!node) return;
 
-  document.querySelectorAll(".ast-node-label.selected").forEach((el) => el.classList.remove("selected"));
-  labelEl.classList.add("selected");
+  // Sincroniza seleção tanto na Árvore Visual quanto na Lista Hierárquica
+  document.querySelectorAll(".ast-node-label.selected, .vtree-card.selected").forEach((el) => {
+    el.classList.remove("selected");
+  });
+  document
+    .querySelectorAll(`.ast-node-label[data-node-id="${nodeId}"], .vtree-card[data-node-id="${nodeId}"]`)
+    .forEach((el) => el.classList.add("selected"));
 
   const linhaIni = node.linha || 1;
   const colIni = node.coluna || 1;
@@ -798,7 +937,6 @@ function selectAstNode(nodeId, labelEl) {
 function focusAstNodeByLocation(tipoNo, linha, coluna) {
   let matchedId = null;
 
-  // 1. Correspondência exata (tipo + linha + coluna)
   for (const [id, node] of astNodeRegistry.entries()) {
     if (node.tipo === tipoNo && node.linha === linha && node.coluna === coluna) {
       matchedId = id;
@@ -806,7 +944,6 @@ function focusAstNodeByLocation(tipoNo, linha, coluna) {
     }
   }
 
-  // 2. Fallback por posição exata (ex.: condição dentro de if/while)
   if (!matchedId) {
     for (const [id, node] of astNodeRegistry.entries()) {
       if (node.linha === linha && node.coluna === coluna) {
@@ -816,7 +953,6 @@ function focusAstNodeByLocation(tipoNo, linha, coluna) {
     }
   }
 
-  // 3. Fallback por tipo na mesma linha
   if (!matchedId) {
     for (const [id, node] of astNodeRegistry.entries()) {
       if (node.tipo === tipoNo && node.linha === linha) {
@@ -829,40 +965,47 @@ function focusAstNodeByLocation(tipoNo, linha, coluna) {
   if (!matchedId) return;
 
   switchTab("ast");
-  if (astTextMode) toggleAstViewMode();
+  if (astViewMode === "text") switchAstSubTab("visual");
 
-  const labelEl = document.querySelector(`.ast-node-label[data-node-id="${matchedId}"]`);
-  if (!labelEl) return;
+  // Expande ancestrais recolhidos em ambas as árvores
+  const selector =
+    astViewMode === "list"
+      ? `.ast-node-label[data-node-id="${matchedId}"]`
+      : `.vtree-card[data-node-id="${matchedId}"]`;
+  const targetEl = document.querySelector(selector);
+  if (!targetEl) return;
 
-  // Expande todos os ancestrais recolhidos até o nó alvo
-  let parentLi = labelEl.closest("li");
+  let parentLi = targetEl.closest("li");
   while (parentLi) {
     parentLi.classList.remove("collapsed");
+    const toggle = parentLi.querySelector(":scope > .vtree-node-wrap > .vtree-toggle");
+    if (toggle) toggle.textContent = "−";
     parentLi = parentLi.parentElement ? parentLi.parentElement.closest("li") : null;
   }
 
-  selectAstNode(matchedId, labelEl);
-  labelEl.scrollIntoView({ behavior: "smooth", block: "center" });
+  selectAstNode(matchedId);
+  targetEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
 }
 
 function expandAllAst() {
   pulseButton(document.getElementById("btnAstExpandAll"));
-  document.querySelectorAll("#astContainer li.collapsed").forEach((li) => li.classList.remove("collapsed"));
+  document.querySelectorAll("#astContainer li.collapsed, #astVisualContainer li.collapsed").forEach((li) => {
+    li.classList.remove("collapsed");
+    const toggle = li.querySelector(":scope > .vtree-node-wrap > .vtree-toggle");
+    if (toggle) toggle.textContent = "−";
+  });
 }
 
 function collapseAllAst() {
   pulseButton(document.getElementById("btnAstCollapseAll"));
-  document.querySelectorAll("#astContainer > li ul li").forEach((li) => {
-    if (li.querySelector("ul")) li.classList.add("collapsed");
+  document.querySelectorAll("#astContainer > li ul li, #astVisualContainer > ul > li > ul li").forEach((li) => {
+    const childUl = li.querySelector(":scope > ul");
+    if (childUl) {
+      li.classList.add("collapsed");
+      const toggle = li.querySelector(":scope > .vtree-node-wrap > .vtree-toggle");
+      if (toggle) toggle.textContent = `+${childUl.children.length}`;
+    }
   });
-}
-
-function toggleAstViewMode() {
-  pulseButton(document.getElementById("btnAstToggleView"));
-  astTextMode = !astTextMode;
-  document.getElementById("astTreeWrapper").classList.toggle("hidden", astTextMode);
-  document.getElementById("astTextWrapper").classList.toggle("hidden", !astTextMode);
-  document.getElementById("btnAstToggleView").textContent = astTextMode ? "Visão árvore" : "Visão textual";
 }
 
 function exportAstJson() {
@@ -870,7 +1013,13 @@ function exportAstJson() {
   const ast = lastAnalysisData?.sintatico?.ast;
   if (!ast) return;
 
-  const blob = new Blob([JSON.stringify(ast, null, 2)], { type: "application/json;charset=utf-8" });
+  // Remove a propriedade auxiliar interna __nodeId antes de exportar
+  const cleanJson = JSON.stringify(
+    ast,
+    (key, value) => (key === "__nodeId" ? undefined : value),
+    2
+  );
+  const blob = new Blob([cleanJson], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -1125,6 +1274,19 @@ async function analyzeCode() {
         `◆ Léxico e AST válidos, mas foram encontrados ${qtdSem} erro(s) semântico(s). Confira a aba Tabela de Símbolos e o painel abaixo do editor.`
       );
     }
+    // No mobile (layout empilhado), rola suavemente para os erros ou resultados
+    if (window.innerWidth <= 960) {
+      const hasAnyError =
+        !data.lexico.sucesso ||
+        !data.sintatico.sucesso ||
+        (data.semantico && !data.semantico.sucesso);
+      const scrollTarget = document.getElementById(hasAnyError ? "errorPanel" : "resultsPanel");
+      if (scrollTarget) {
+        setTimeout(() => {
+          scrollTarget.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 260);
+      }
+    }
   } catch (err) {
     console.error("Erro de comunicação:", err);
     setStatusBanner("error", "Não foi possível conectar ao backend (verifique se o Docker está ativo).");
@@ -1138,7 +1300,7 @@ async function analyzeCode() {
 const tourSteps = [
   {
     target: null,
-    title: "TAC to Stack Playground",
+    title: "CompilaVis",
     text: "Ambiente educacional interativo para acompanhar a compilação de Mini-C para ETAC em tempo real. Ele conecta código-fonte, tokens, árvore sintática (AST), tabela de símbolos e diagnósticos didáticos em um único lugar."
   },
   {
@@ -1171,7 +1333,7 @@ const tourSteps = [
     placement: "bottom",
     onEnter: () => switchTab("ast"),
     title: "Aba Árvore AST (Análise Sintática)",
-    text: "Mostra a estrutura gramatical gerada pelo parser. Clicar em qualquer nó destaca o trecho correspondente no editor e exibe a regra EBNF, além de permitir expandir/recolher, ver em modo textual e exportar em JSON."
+    text: "Mostra a estrutura gramatical gerada pelo parser em três modos: Árvore Visual (raiz no topo até as folhas, com zoom e cores por categoria), Lista Hierárquica e Visão Textual. Clicar em qualquer nó destaca o trecho no editor e exibe a regra EBNF, além de permitir expandir/recolher e exportar em JSON."
   },
   {
     target: '.tab-btn[data-tab="simbolos"]',
@@ -1428,6 +1590,34 @@ function updateTourPosition() {
     top: spotTop - gap
   };
 
+  // Layout mobile: encaixa acima/abaixo com seta se couber, ou fixa na borda sem cortar
+  if (vw <= 640) {
+    const margin = 10;
+    const mobileW = Math.min(vw - margin * 2, tipW);
+    const left = Math.round((vw - mobileW) / 2);
+    const centerX = spotLeft + spotWidth / 2;
+    const preferTop = spotBottom > vh * 0.56 && spaces.top >= spaces.bottom;
+
+    let top = preferTop ? margin : Math.max(margin, vh - tipH - margin);
+    arrow.className = "tour-arrow hidden";
+    arrow.style.top = "";
+    arrow.style.left = "";
+
+    if (!preferTop && spotBottom + gap + tipH <= vh - margin) {
+      top = spotBottom + gap;
+      arrow.className = "tour-arrow arrow-top";
+      arrow.style.left = `${Math.max(20, Math.min(mobileW - 36, centerX - left - 8))}px`;
+    } else if (preferTop && spotTop - gap - tipH >= margin) {
+      top = spotTop - gap - tipH;
+      arrow.className = "tour-arrow arrow-bottom";
+      arrow.style.left = `${Math.max(20, Math.min(mobileW - 36, centerX - left - 8))}px`;
+    }
+
+    tooltip.style.top = `${top}px`;
+    tooltip.style.left = `${left}px`;
+    return;
+  }
+
   let placement = step.placement || "bottom";
   const fits = {
     right: spaces.right >= tipW + 12,
@@ -1606,7 +1796,7 @@ const MAGIC_STAGES = [
     macroClass: "badge-post",
     title: "8. Linker, Executável e Programa Usável",
     didactic:
-      "O <strong>Linker</strong> une o programa objeto às bibliotecas criando o <strong>Executável</strong>, que o sistema carrega na RAM. Em linguagens baseadas em VM (como este Playground), o código roda direto em uma <strong>Máquina de Pilha</strong>."
+      "O <strong>Linker</strong> une o programa objeto às bibliotecas criando o <strong>Executável</strong>, que o sistema carrega na RAM. Em linguagens baseadas em VM (como o <strong>CompilaVis</strong>), o código roda direto em uma <strong>Máquina de Pilha</strong>."
   }
 ];
 
@@ -2261,7 +2451,7 @@ function renderMagicStage8ExecutableVsStack(stage, actions) {
           💻 Caminho Nativo (Linker &rarr; .exe)
         </button>
         <button type="button" class="m-path-btn ${isStack ? "active" : ""}" id="btnPathStack">
-          📚 Caminho Máquina de Pilha (Stack / Playground)
+          📚 Caminho Máquina de Pilha (Stack / CompilaVis)
         </button>
       </div>
     `;
@@ -2327,7 +2517,7 @@ function renderMagicStage8ExecutableVsStack(stage, actions) {
           <div class="m-pipe-box" id="ms-mem">
             <span class="m-pipe-title">Memória da VM</span>
             <div class="m-app-window">
-              <div class="m-app-bar">● TAC to Stack VM</div>
+              <div class="m-app-bar">● CompilaVis Stack VM</div>
               <div class="m-app-out" id="ms-mem-out">resultado = (aguardando)</div>
             </div>
             <span class="m-node-sub">Execução direta na VM</span>

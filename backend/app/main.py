@@ -17,8 +17,8 @@ logger = logging.getLogger("compilador.api")
 MAX_CODE_LENGTH = 20000
 
 app = FastAPI(
-    title="TAC to Stack Playground API",
-    description="Backend para o compilador educacional Mini-C para ETAC",
+    title="CompilaVis API",
+    description="Backend do CompilaVis — compilador educacional Mini-C para ETAC",
     version="5.0.0",
 )
 

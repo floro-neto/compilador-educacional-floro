@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TAC to Stack Playground</title>
+  <title>CompilaVis — Compilador Educacional</title>
   <link rel="stylesheet" href="style.css">
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -100,7 +100,7 @@
               <h4>Do Programa Objeto até um Programa Usável</h4>
               <ul>
                 <li><strong>Caminho Nativo (C / C++):</strong> o <strong>Ligador (Linker)</strong> une o programa objeto às bibliotecas do sistema gerando o <strong>Executável</strong> (<code>.exe</code> / ELF). Depois, o <strong>Carregador (Loader)</strong> coloca o executável na memória RAM para rodar na CPU.</li>
-                <li><strong>Caminho Máquina Virtual / Pilha (Stack):</strong> linguagens como Java, WebAssembly e este playground geram instruções de pilha (<code>PUSH</code>, <code>ADD</code>, <code>STORE</code>) executadas diretamente por uma <strong>Máquina Virtual de Pilha</strong>, dispensando o executável nativo.</li>
+                <li><strong>Caminho Máquina Virtual / Pilha (Stack):</strong> linguagens como Java, WebAssembly e o <strong>CompilaVis</strong> geram instruções de pilha (<code>PUSH</code>, <code>ADD</code>, <code>STORE</code>) executadas diretamente por uma <strong>Máquina Virtual de Pilha</strong>, dispensando o executável nativo.</li>
               </ul>
 
               <div class="about-note">
@@ -119,7 +119,7 @@
     <!-- Cabeçalho Central -->
     <header class="hero-header" id="heroHeader">
       <div class="hero-badge">Mini-C &rarr; ETAC &rarr; Stack Machine</div>
-      <h1>TAC to Stack <span>Playground</span></h1>
+      <h1>Compila<span>Vis</span></h1>
       <p class="hero-subtitle">Ambiente interativo para explorar análise léxica, gramática EBNF e árvores sintáticas.</p>
 
       <div class="hero-actions" id="heroActions">
@@ -318,7 +318,7 @@
             </div>
           </div>
 
-          <!-- Conteúdo da Aba 2: Árvore AST -->
+         <!-- Conteúdo da Aba 2: Árvore AST -->
           <div class="tab-pane" id="pane-ast" role="tabpanel">
             <div class="empty-state" id="astEmptyState">
               <div class="empty-icon">🌿</div>
@@ -327,9 +327,43 @@
             </div>
 
             <div id="astContent" class="pane-content hidden">
+              <!-- Sub-abas da AST -->
+              <div class="ast-subtabs" role="tablist" aria-label="Modos de visualização da AST">
+                <button
+                  type="button"
+                  class="ast-subtab-btn active btn-animated"
+                  data-ast-view="visual"
+                  role="tab"
+                  aria-selected="true"
+                  onclick="switchAstSubTab('visual')"
+                >
+                  🌳 Árvore Visual
+                </button>
+                <button
+                  type="button"
+                  class="ast-subtab-btn btn-animated"
+                  data-ast-view="list"
+                  role="tab"
+                  aria-selected="false"
+                  onclick="switchAstSubTab('list')"
+                >
+                  📑 Lista Hierárquica
+                </button>
+                <button
+                  type="button"
+                  class="ast-subtab-btn btn-animated"
+                  data-ast-view="text"
+                  role="tab"
+                  aria-selected="false"
+                  onclick="switchAstSubTab('text')"
+                >
+                  📄 Visão Textual
+                </button>
+              </div>
+
               <!-- Barra de Ferramentas da AST -->
               <div class="ast-toolbar">
-                <div class="ast-toolbar-group">
+                <div class="ast-toolbar-group" id="astTreeControls">
                   <button type="button" id="btnAstExpandAll" class="btn-tool btn-animated" onclick="expandAllAst()">
                     Expandir tudo
                   </button>
@@ -337,10 +371,14 @@
                     Recolher tudo
                   </button>
                 </div>
+
+                <div class="ast-toolbar-group" id="astZoomControls">
+                  <button type="button" class="btn-tool btn-animated" onclick="adjustAstZoom(-0.15)" title="Diminuir zoom">−</button>
+                  <button type="button" id="btnAstZoomReset" class="btn-tool btn-animated" onclick="resetAstZoom()" title="Restaurar zoom">100%</button>
+                  <button type="button" class="btn-tool btn-animated" onclick="adjustAstZoom(0.15)" title="Aumentar zoom">+</button>
+                </div>
+
                 <div class="ast-toolbar-group">
-                  <button type="button" id="btnAstToggleView" class="btn-tool btn-animated" onclick="toggleAstViewMode()">
-                    Visão textual
-                  </button>
                   <button type="button" id="btnAstExportJson" class="btn-tool btn-tool-primary btn-animated" onclick="exportAstJson()">
                     ⬇ Exportar JSON
                   </button>
@@ -366,12 +404,23 @@
                 </div>
               </div>
 
-              <!-- Visão Árvore Navegável -->
-              <div id="astTreeWrapper" class="ast-scroll">
+              <!-- Sub-aba 1: Árvore Visual (Raiz no topo -> Folhas na base) -->
+              <div id="astVisualWrapper" class="ast-visual-viewport">
+                <div id="astVisualLegend" class="vtree-legend">
+                  <span class="vleg-item"><span class="vleg-dot dot-root"></span>Raiz</span>
+                  <span class="vleg-item"><span class="vleg-dot dot-stmt"></span>Comando / Declaração</span>
+                  <span class="vleg-item"><span class="vleg-dot dot-op"></span>Operador</span>
+                  <span class="vleg-item"><span class="vleg-dot dot-leaf"></span>Folha (Literal / Variável)</span>
+                </div>
+                <div id="astVisualContainer" class="vtree"></div>
+              </div>
+
+              <!-- Sub-aba 2: Lista Hierárquica (original) -->
+              <div id="astTreeWrapper" class="ast-scroll hidden">
                 <ul id="astContainer" class="tree-container"></ul>
               </div>
 
-              <!-- Visão Textual da AST -->
+              <!-- Sub-aba 3: Visão Textual (ASCII) -->
               <div id="astTextWrapper" class="ast-scroll hidden">
                 <pre id="astTextOutput" class="ast-text-output"></pre>
               </div>
@@ -397,7 +446,7 @@
           </div>
 
     <footer class="app-footer">
-      <p>Disciplina de Compiladores &bull; TAC to Stack Playground</p>
+      <p>Disciplina de Compiladores &bull; CompilaVis</p>
     </footer>
   </div>
 

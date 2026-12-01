@@ -18,6 +18,9 @@ let lastAnalyzedCode = "";
 let activeTokenStep = -1; // -1 = exibir todos os tokens
 let astViewMode = "visual"; // "visual" | "list" | "text"
 let astZoomLevel = 1;
+let astShowAnnotations = true;
+let astEvalTimers = [];
+let astEvalRunning = false;
 let astNodeRegistry = new Map();
 let astNodeCounter = 0;
 
@@ -230,7 +233,95 @@ function switchTab(tabName) {
   });
 }
 
+// --- SEMÁFORO VISUAL DO PIPELINE (ETAPA B) ---
+function setPipeStageState(stageId, statusId, stateClass, text) {
+  const stage = document.getElementById(stageId);
+  const status = document.getElementById(statusId);
+  if (stage) stage.className = `pipe-stage ${stateClass}`;
+  if (status) status.textContent = text;
+}
+
+function resetPipelineSemaphore() {
+  setPipeStageState("pipeStageLex", "pipeStatusLex", "state-idle", "Aguardando");
+  setPipeStageState("pipeStageSyn", "pipeStatusSyn", "state-idle", "Aguardando");
+  setPipeStageState("pipeStageSem", "pipeStatusSem", "state-idle", "Aguardando");
+  const c1 = document.getElementById("pipeConn1");
+  const c2 = document.getElementById("pipeConn2");
+  if (c1) c1.className = "pipe-connector";
+  if (c2) c2.className = "pipe-connector";
+}
+
+function updatePipelineSemaphore(data) {
+  if (!data) {
+    resetPipelineSemaphore();
+    return;
+  }
+
+  const lexOk = Boolean(data.lexico?.sucesso);
+  const synOk = Boolean(data.sintatico?.sucesso);
+  const semOk = Boolean(data.semantico?.sucesso);
+  const semExec = Boolean(data.semantico?.executado);
+
+  const c1 = document.getElementById("pipeConn1");
+  const c2 = document.getElementById("pipeConn2");
+
+  // 1. Léxica
+  if (lexOk) {
+    const qtdTok = data.lexico?.tokens?.length || 0;
+    setPipeStageState("pipeStageLex", "pipeStatusLex", "state-ok", `✓ ${qtdTok} tokens`);
+    if (c1) c1.className = "pipe-connector conn-ok";
+  } else {
+    const qtdErr = data.lexico?.erros?.length || 1;
+    setPipeStageState("pipeStageLex", "pipeStatusLex", "state-err-lex", `✖ ${qtdErr} erro(s)`);
+    if (c1) c1.className = "pipe-connector conn-blocked";
+  }
+
+  // 2. Sintática
+  if (!lexOk) {
+    setPipeStageState("pipeStageSyn", "pipeStatusSyn", "state-blocked", "🔒 Bloqueada");
+    if (c2) c2.className = "pipe-connector conn-blocked";
+  } else if (synOk) {
+    setPipeStageState("pipeStageSyn", "pipeStatusSyn", "state-ok", "✓ AST gerada");
+    if (c2) c2.className = "pipe-connector conn-ok";
+  } else {
+    setPipeStageState("pipeStageSyn", "pipeStatusSyn", "state-err-syn", "▲ Erro EBNF");
+    if (c2) c2.className = "pipe-connector conn-blocked";
+  }
+
+  // 3. Semântica
+  if (!lexOk || !synOk || !semExec) {
+    setPipeStageState("pipeStageSem", "pipeStatusSem", "state-blocked", "🔒 Bloqueada");
+  } else if (semOk) {
+    const qtdSim = data.semantico?.tabelaSimbolos?.length || 0;
+    setPipeStageState("pipeStageSem", "pipeStatusSem", "state-ok", `✓ ${qtdSim} símbolo(s)`);
+  } else {
+    const qtdErrSem = data.semantico?.erros?.length || 1;
+    setPipeStageState("pipeStageSem", "pipeStatusSem", "state-err-sem", `◆ ${qtdErrSem} erro(s)`);
+  }
+}
+
+function handlePipelineClick(phase) {
+  if (phase === "lexico") switchTab("tokens");
+  else if (phase === "sintatico") switchTab("ast");
+  else if (phase === "semantico") switchTab("simbolos");
+
+  // Se a fase clicada possui erro, rola suavemente até o diagnóstico
+  if (!lastAnalysisData) return;
+  const hasPhaseError =
+    (phase === "lexico" && !lastAnalysisData.lexico?.sucesso) ||
+    (phase === "sintatico" && lastAnalysisData.lexico?.sucesso && !lastAnalysisData.sintatico?.sucesso) ||
+    (phase === "semantico" && lastAnalysisData.semantico?.executado && !lastAnalysisData.semantico?.sucesso);
+
+  if (hasPhaseError) {
+    const errPanel = document.getElementById("errorPanel");
+    if (errPanel) errPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
 function showEmptyTabsState(hasTypedCode = false) {
+  stopAstEvalAnimation();
+  resetPipelineSemaphore();
+  closeSymbolLifecycle();
   document.getElementById("resultStatusBanner").classList.add("hidden");
 
   const tokTitle = document.querySelector("#tokensEmptyState .empty-title");
@@ -683,15 +774,48 @@ function buildAstVisualDom(node) {
   const subtitle = formatAstNodeSubtitle(node);
   const posText = node.linha ? `L${node.linha}:C${node.coluna}` : "";
 
+  const anot = node.anotacaoSemantica || null;
+  const scopeLevel = anot && typeof anot.nivelEscopo === "number" ? anot.nivelEscopo : 0;
+  const scopeClass = scopeLevel > 0 ? `scope-lvl-${Math.min(scopeLevel, 3)}` : "";
+  const errClass = anot && anot.erroSem ? "has-sem-error" : "";
+
+  let semBadgesHtml = "";
+  if (anot) {
+    const badges = [];
+    if (anot.tipoEtac) {
+      badges.push(`<span class="vsem-pill vsem-etac-${escapeHtml(anot.tipoEtac)}">${escapeHtml(anot.tipoEtac)}</span>`);
+    }
+    if (anot.promocao) {
+      badges.push(`<span class="vsem-pill vsem-promo" title="Promoção implícita segura">⚡ ${escapeHtml(anot.promocao)}</span>`);
+    }
+    if (anot.erroSem) {
+      badges.push(`<span class="vsem-pill vsem-err" title="${escapeHtml(anot.erroSem)}">◆ Erro</span>`);
+    }
+    if (badges.length > 0) {
+      semBadgesHtml = `<div class="vtree-sem-badges">${badges.join("")}</div>`;
+    }
+  }
+
+  let scopePillHtml = "";
+  if (anot && (node.tipo === "BLOCO" || scopeLevel > 0)) {
+    const scopeLabel =
+      node.tipo === "BLOCO"
+        ? `Escopo: ${anot.escopo} (N${scopeLevel})`
+        : `Nível ${scopeLevel}`;
+    scopePillHtml = `<span class="vtree-scope-pill">${escapeHtml(scopeLabel)}</span>`;
+  }
+
   const wrap = document.createElement("div");
   wrap.className = "vtree-node-wrap";
 
   const card = document.createElement("div");
-  card.className = `vtree-card ${roleClass}`;
+  card.className = `vtree-card ${roleClass} ${scopeClass} ${errClass}`.trim();
   card.dataset.nodeId = nodeId;
   card.innerHTML = `
     <span class="vtree-type">${escapeHtml(node.tipo)}</span>
     ${subtitle ? `<span class="vtree-sub">${escapeHtml(subtitle)}</span>` : ""}
+    ${semBadgesHtml}
+    ${scopePillHtml}
     ${posText ? `<span class="vtree-pos">${escapeHtml(posText)}</span>` : ""}
   `;
   card.onclick = () => selectAstNode(nodeId);
@@ -832,7 +956,131 @@ function resetAstZoom() {
   applyAstZoom();
 }
 
+function toggleAstAnnotations() {
+  astShowAnnotations = !astShowAnnotations;
+  const container = document.getElementById("astVisualContainer");
+  const btn = document.getElementById("btnAstToggleAnnotations");
+  if (container) container.classList.toggle("hide-annotations", !astShowAnnotations);
+  if (btn) {
+    btn.classList.toggle("active-toggle", astShowAnnotations);
+    btn.textContent = astShowAnnotations ? "🏷️ Tipos & Escopos: ON" : "🏷️ Tipos & Escopos: OFF";
+    pulseButton(btn);
+  }
+}
+
+function collectPostOrderNodes(node, result = []) {
+  if (!node) return result;
+  const filhos = Array.isArray(node.filhos) ? node.filhos : [];
+  filhos.forEach((child) => collectPostOrderNodes(child, result));
+  result.push(node);
+  return result;
+}
+
+function clearAstEvalVisuals() {
+  document.querySelectorAll("#astVisualContainer .vtree-card").forEach((card) => {
+    card.classList.remove("eval-current", "eval-visited");
+  });
+  document.querySelectorAll("#astVisualContainer .vtree-eval-order").forEach((b) => b.remove());
+}
+
+function stopAstEvalAnimation(keepVisuals = false) {
+  astEvalTimers.forEach((id) => clearTimeout(id));
+  astEvalTimers = [];
+  astEvalRunning = false;
+
+  const btn = document.getElementById("btnAstAnimateEval");
+  if (btn) btn.textContent = "▶ Animar avaliação";
+
+  if (!keepVisuals) {
+    clearAstEvalVisuals();
+    const banner = document.getElementById("astEvalBanner");
+    if (banner) banner.classList.add("hidden");
+  }
+}
+
+function toggleAstEvalAnimation() {
+  if (astEvalRunning) {
+    stopAstEvalAnimation(false);
+    return;
+  }
+
+  const ast = lastAnalysisData?.sintatico?.ast;
+  if (!ast) return;
+
+  switchAstSubTab("visual");
+  expandAllAst();
+  clearAstEvalVisuals();
+
+  const order = collectPostOrderNodes(ast, []);
+  const banner = document.getElementById("astEvalBanner");
+  const statusEl = document.getElementById("astEvalStatus");
+  const btn = document.getElementById("btnAstAnimateEval");
+
+  if (order.length <= 1) {
+    if (banner && statusEl) {
+      banner.classList.remove("hidden");
+      statusEl.textContent = "Adicione declarações ou expressões no editor para animar a ordem de avaliação.";
+    }
+    return;
+  }
+
+  astEvalRunning = true;
+  if (btn) btn.textContent = "⏹ Parar animação";
+  if (banner) banner.classList.remove("hidden");
+
+  const stepDelay = order.length > 18 ? 480 : 720;
+
+  order.forEach((node, idx) => {
+    const id = setTimeout(() => {
+      // Marca passo anterior como concluído
+      document.querySelectorAll("#astVisualContainer .vtree-card.eval-current").forEach((c) => {
+        c.classList.remove("eval-current");
+        c.classList.add("eval-visited");
+      });
+
+      const card = document.querySelector(`#astVisualContainer .vtree-card[data-node-id="${node.__nodeId}"]`);
+      if (card) {
+        card.classList.add("eval-current");
+        const oldBadge = card.querySelector(".vtree-eval-order");
+        if (oldBadge) oldBadge.remove();
+        const badge = document.createElement("span");
+        badge.className = "vtree-eval-order";
+        badge.textContent = `${idx + 1}º`;
+        card.appendChild(badge);
+        card.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+      }
+
+      selectAstNode(node.__nodeId);
+
+      const anot = node.anotacaoSemantica;
+      const sub = formatAstNodeSubtitle(node);
+      const tipoTxt = anot?.tipoEtac ? ` [${anot.tipoEtac}${anot.promocao ? ` • ⚡ ${anot.promocao}` : ""}]` : "";
+      if (statusEl) {
+        statusEl.textContent = `Passo ${idx + 1}/${order.length} (Bottom-Up): ${node.tipo}${sub ? ` (${sub})` : ""}${tipoTxt}`;
+      }
+
+      if (idx === order.length - 1) {
+        const endId = setTimeout(() => {
+          document.querySelectorAll("#astVisualContainer .vtree-card.eval-current").forEach((c) => {
+            c.classList.remove("eval-current");
+            c.classList.add("eval-visited");
+          });
+          astEvalRunning = false;
+          if (btn) btn.textContent = "▶ Animar novamente";
+          if (statusEl) {
+            statusEl.textContent = `✓ Avaliação bottom-up concluída (${order.length} nós percorridos das folhas até a raiz).`;
+          }
+        }, stepDelay);
+        astEvalTimers.push(endId);
+      }
+    }, idx * stepDelay);
+
+    astEvalTimers.push(id);
+  });
+}
+
 function renderAstPanel(lexico, sintatico) {
+  stopAstEvalAnimation();
   const listContainer = document.getElementById("astContainer");
   const visualContainer = document.getElementById("astVisualContainer");
   listContainer.innerHTML = "";
@@ -875,6 +1123,7 @@ function renderAstPanel(lexico, sintatico) {
   const rootUl = document.createElement("ul");
   rootUl.appendChild(buildAstVisualDom(sintatico.ast));
   visualContainer.appendChild(rootUl);
+  visualContainer.classList.toggle("hide-annotations", !astShowAnnotations);
 
   // Monta Lista Hierárquica e Visão Textual
   listContainer.appendChild(buildAstDom(sintatico.ast));
@@ -913,6 +1162,24 @@ function selectAstNode(nodeId) {
     attrsEl.classList.remove("hidden");
   } else {
     attrsEl.classList.add("hidden");
+  }
+
+  const semEl = document.getElementById("inspectorNodeSemantic");
+  if (semEl) {
+    const anot = node.anotacaoSemantica;
+    if (anot) {
+      const parts = [];
+      if (anot.escopo) parts.push(`<span><strong>Escopo:</strong> ${escapeHtml(anot.escopo)} (Nível ${anot.nivelEscopo ?? 0})</span>`);
+      if (anot.tipoInferido && anot.tipoInferido !== "ERRO") {
+        parts.push(`<span><strong>Tipo:</strong> ${escapeHtml(anot.tipoInferido)} &rarr; <code>${escapeHtml(anot.tipoEtac || "")}</code></span>`);
+      }
+      if (anot.promocao) parts.push(`<span><strong>Promoção:</strong> ⚡ ${escapeHtml(anot.promocao)}</span>`);
+      if (anot.erroSem) parts.push(`<span style="color: var(--err-sem);"><strong>Erro semântico:</strong> ◆ ${escapeHtml(anot.erroSem)}</span>`);
+      semEl.innerHTML = parts.join(" • ");
+      semEl.classList.toggle("hidden", parts.length === 0);
+    } else {
+      semEl.classList.add("hidden");
+    }
   }
 
   const code = lastAnalyzedCode;
@@ -1035,6 +1302,7 @@ function exportAstJson() {
 // ===================================================================
 
 function renderSymbolsPanel(lexico, sintatico, semantico) {
+  closeSymbolLifecycle();
   const emptyState = document.getElementById("symbolsEmptyState");
   const content = document.getElementById("symbolsContent");
   const emptyTitle = document.getElementById("symbolsEmptyTitle");
@@ -1154,10 +1422,10 @@ function renderSymbolsPanel(lexico, sintatico, semantico) {
     `;
 
     const tbody = tableWrap.querySelector("tbody");
-    grupo.itens.forEach((simb) => {
+   grupo.itens.forEach((simb) => {
       const tr = document.createElement("tr");
       tr.className = "symbol-row";
-      tr.title = "Clique para destacar esta declaração no editor de código";
+      tr.title = "Clique para destacar esta declaração e abrir o ciclo de vida";
 
       const flagsHtml = [
         simb.inicializado
@@ -1171,16 +1439,23 @@ function renderSymbolsPanel(lexico, sintatico, semantico) {
           : ""
       ].join("");
 
+      const qtdEventos = Array.isArray(simb.eventos) ? simb.eventos.length : 0;
+
       tr.innerHTML = `
         <td><strong>${escapeHtml(simb.nome)}</strong></td>
         <td><span class="type-PALAVRA_RESERVADA">${escapeHtml(simb.tipo)}</span></td>
         <td><span class="etac-pill">${escapeHtml(simb.tipoEtac)}</span></td>
         <td>L${simb.linha}:C${simb.coluna}</td>
         <td><div class="sym-flags">${flagsHtml}</div></td>
-        <td><button type="button" class="btn-mini-link btn-sym-ast">Ver na AST</button></td>
+        <td>
+          <div class="sym-actions-cell">
+            <button type="button" class="btn-mini-link btn-sym-life" title="Ver onde nasceu, foi lida/alterada e encerrada">🕒 Ciclo (${qtdEventos})</button>
+            <button type="button" class="btn-mini-link btn-sym-ast">Ver na AST</button>
+          </div>
+        </td>
       `;
 
-      tr.addEventListener("click", () => {
+      const openRowSelection = () => {
         document.querySelectorAll(".symbol-row.selected-symbol").forEach((r) => r.classList.remove("selected-symbol"));
         tr.classList.add("selected-symbol");
         highlightSpanFromLines(
@@ -1190,6 +1465,14 @@ function renderSymbolsPanel(lexico, sintatico, semantico) {
           simb.colunaFim,
           `Símbolo: ${simb.nome} (${simb.tipo} → ${simb.tipoEtac})`
         );
+        renderSymbolLifecycle(simb);
+      };
+
+      tr.addEventListener("click", openRowSelection);
+
+      tr.querySelector(".btn-sym-life").addEventListener("click", (e) => {
+        e.stopPropagation();
+        openRowSelection();
       });
 
       tr.querySelector(".btn-sym-ast").addEventListener("click", (e) => {
@@ -1205,6 +1488,73 @@ function renderSymbolsPanel(lexico, sintatico, semantico) {
   });
 }
 
+function closeSymbolLifecycle() {
+  const panel = document.getElementById("symbolLifecyclePanel");
+  if (panel) panel.classList.add("hidden");
+}
+
+function renderSymbolLifecycle(simb) {
+  const panel = document.getElementById("symbolLifecyclePanel");
+  const titleEl = document.getElementById("lifecycleVarTitle");
+  const metaEl = document.getElementById("lifecycleMeta");
+  const shadowEl = document.getElementById("lifecycleShadowNote");
+  const listEl = document.getElementById("lifecycleTimeline");
+  if (!panel || !titleEl || !metaEl || !listEl) return;
+
+  titleEl.textContent = `${simb.nome} (${simb.tipo} → ${simb.tipoEtac})`;
+  metaEl.innerHTML = `
+    <span class="cat-chip">Escopo: <strong>${escapeHtml(simb.escopo)}</strong> (Nível ${simb.nivelEscopo ?? 0})</span>
+    <span class="cat-chip">Vida ativa: <strong>Linha ${simb.linha} → Linha ${simb.linhaFimEscopo || simb.linha}</strong></span>
+  `;
+
+  if (shadowEl) {
+    if (simb.sombreia) {
+      shadowEl.textContent =
+        `◆ Sombreamento (shadowing): esta linha do tempo isola apenas a variável '${simb.nome}' deste escopo, diferenciando-a da variável homônima declarada em ${simb.sombreia}.`;
+      shadowEl.classList.remove("hidden");
+    } else {
+      shadowEl.classList.add("hidden");
+    }
+  }
+
+  const acaoMeta = {
+    DECLARACAO: { icon: "🟢", label: "Nasceu", cls: "ev-decl" },
+    LEITURA: { icon: "👁️", label: "Leitura", cls: "ev-read" },
+    ATRIBUICAO: { icon: "✏️", label: "Atualização", cls: "ev-write" },
+    FIM_ESCOPO: { icon: "🔴", label: "Fim do escopo", cls: "ev-end" }
+  };
+
+  const eventos = Array.isArray(simb.eventos) ? simb.eventos : [];
+  listEl.innerHTML = "";
+
+  eventos.forEach((ev) => {
+    const info = acaoMeta[ev.acao] || { icon: "•", label: ev.acao, cls: "" };
+    const li = document.createElement("li");
+    li.className = `lifecycle-event ${info.cls}`;
+    li.title = "Clique para destacar este momento no editor de código";
+    li.innerHTML = `
+      <div class="lifecycle-ev-main">
+        <span class="lifecycle-ev-tag">${info.icon} ${info.label}</span>
+        <span>${escapeHtml(ev.detalhe)}</span>
+      </div>
+      <span class="lifecycle-ev-pos">L${ev.linha}:C${ev.coluna}</span>
+    `;
+    li.addEventListener("click", () => {
+      highlightSpanFromLines(
+        ev.linha,
+        ev.coluna,
+        ev.linhaFim,
+        ev.colunaFim,
+        `${simb.nome}: ${info.label} (L${ev.linha}:C${ev.coluna})`
+      );
+    });
+    listEl.appendChild(li);
+  });
+
+  panel.classList.remove("hidden");
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
 // ===================================================================
 // AÇÃO PRINCIPAL: EXECUTAR COMPILAÇÃO (SCANNER + PARSER + SEMÂNTICO)
 // ===================================================================
@@ -1215,6 +1565,7 @@ async function analyzeCode() {
   clearEditorHighlightBadge();
   dockHowToButton();
   expandWorkspace();
+  stopAstEvalAnimation();
 
   const rawCode = document.getElementById("codeInput").value;
   if (!rawCode.trim()) {
@@ -1250,6 +1601,8 @@ async function analyzeCode() {
     renderAstPanel(data.lexico, data.sintatico);
     renderSymbolsPanel(data.lexico, data.sintatico, data.semantico);
     renderErrors(data.lexico.erros, data.sintatico.erros, data.semantico?.erros || []);
+    updatePipelineSemaphore(data);
+    evaluateActiveChallenge(data);
 
     if (data.lexico.sucesso && data.sintatico.sucesso && data.semantico?.sucesso) {
       const totalSimbolos = data.semantico.tabelaSimbolos?.length || 0;
@@ -1346,7 +1699,7 @@ const tourSteps = [
     target: "#btnAboutCompilers",
     placement: "bottom",
     title: "Sobre Compiladores",
-    text: "Clique aqui para acessar as opções de versões didáticas de como funciona um compilador: o Modo Teórico (resumo completo das fases) e o Modo Mágico (animação interativa)."
+    text: "Clique aqui para acessar o hub didático do CompilaVis: Modo Teórico (resumo completo das fases), Modo Mágico (animação interativa em 8 etapas) e Modo Desafios (4 missões práticas de caça ao bug)."
   }
 ];
 
@@ -1436,7 +1789,6 @@ function renderTutorialStep() {
   const spotlight = document.getElementById("tourSpotlight");
   const tooltip = document.getElementById("tourTooltip");
   const arrow = document.getElementById("tourArrow");
-  const textEl = document.getElementById("tourText");
 
   if (typeof step.onEnter === "function") {
     step.onEnter();
@@ -1445,12 +1797,6 @@ function renderTutorialStep() {
   document.getElementById("tourStepCounter").textContent = `${tourIndex + 1} / ${tourSteps.length}`;
   document.getElementById("tourTitle").textContent = step.title;
   document.getElementById("tourText").textContent = step.text || "";
-
-  if (step.html) {
-    textEl.innerHTML = step.html;
-  } else {
-    textEl.textContent = step.text || "";
-  }
 
   document.getElementById("btnTourPrev").disabled = tourIndex === 0;
   document.getElementById("btnTourNext").textContent =
@@ -1482,69 +1828,6 @@ function renderTutorialStep() {
       block: isTabTarget ? "nearest" : "center",
       inline: "nearest"
     });
-  }
-
-  updateTourPosition();
-  startTourTracking();
-}
-
-function endTutorialTour() {
-  stopTourTracking();
-  tourIndex = -1;
-  document.getElementById("tourLayer").classList.add("hidden");
-  document.getElementById("tourSpotlight").classList.add("hidden");
-}
-
-function moveTutorialStep(delta) {
-  if (tourIndex === -1) return;
-  const next = tourIndex + delta;
-  if (next >= tourSteps.length) {
-    endTutorialTour();
-    return;
-  }
-  if (next < 0) return;
-  tourIndex = next;
-  renderTutorialStep();
-}
-
-function renderTutorialStep() {
-  if (tourIndex < 0 || tourIndex >= tourSteps.length) return;
-
-  const step = tourSteps[tourIndex];
-  const backdrop = document.getElementById("tourBackdrop");
-  const spotlight = document.getElementById("tourSpotlight");
-  const tooltip = document.getElementById("tourTooltip");
-  const arrow = document.getElementById("tourArrow");
-
-  document.getElementById("tourStepCounter").textContent = `${tourIndex + 1} / ${tourSteps.length}`;
-  document.getElementById("tourTitle").textContent = step.title;
-  document.getElementById("tourText").textContent = step.text;
-
-  document.getElementById("btnTourPrev").disabled = tourIndex === 0;
-  document.getElementById("btnTourNext").textContent =
-    tourIndex === tourSteps.length - 1 ? "Concluir ✓" : "Avançar ▶";
-
-  if (!step.target) {
-    stopTourTracking();
-    backdrop.classList.remove("spotlight-mode");
-    spotlight.classList.add("hidden");
-    arrow.classList.add("hidden");
-    tooltip.classList.add("centered");
-    tooltip.style.top = "";
-    tooltip.style.left = "";
-    return;
-  }
-
-  const targetEl = document.querySelector(step.target);
-  if (!targetEl) return;
-
-  tooltip.classList.remove("centered");
-  backdrop.classList.add("spotlight-mode");
-  spotlight.classList.remove("hidden");
-  arrow.classList.remove("hidden");
-
-  if (step.target !== "#btnAboutCompilers") {
-    targetEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
   }
 
   updateTourPosition();
@@ -1730,6 +2013,226 @@ document.addEventListener("keydown", (event) => {
 });
 
 // ===================================================================
+// MODO DESAFIOS (CAÇA AO BUG) — VALIDAÇÃO REAL PELO PIPELINE
+// ===================================================================
+
+const CHALLENGES = [
+  {
+    id: "precedencia",
+    title: "Missão 1: Precedência na AST",
+    goal: "Use apenas parênteses para que a AST resolva a soma (10 + 5) antes da multiplicação por 2 (ADICAO abaixo de MULTIPLICACAO).",
+    hint: "Envolva 10 + 5 entre parênteses: int r = (10 + 5) * 2;",
+    starterCode: `// Missão 1: altere apenas com parênteses\nint r = 10 + 5 * 2;`,
+    successMsg:
+      "🏆 Desafio concluído! Os parênteses elevaram a precedência da soma, empurrando o nó ADICAO para dentro de MULTIPLICACAO na AST.",
+    check: (data) => {
+      if (!data.lexico?.sucesso || !data.sintatico?.sucesso || !data.semantico?.sucesso) {
+        return { ok: false, msg: "O código ainda possui erro de compilação. Corrija e clique em Executar." };
+      }
+      const filhos = data.sintatico?.ast?.filhos || [];
+      const decl = filhos.find((n) => n.tipo === "DECLARACAO" && n.atributos?.nome === "r");
+      const expr = decl?.filhos?.[0];
+      const hasAddChild =
+        expr?.tipo === "MULTIPLICACAO" &&
+        Array.isArray(expr.filhos) &&
+        expr.filhos.some((c) => c.tipo === "ADICAO");
+      if (hasAddChild) return { ok: true };
+      return {
+        ok: false,
+        msg: "Quase lá! O código compilou, mas na AST a MULTIPLICACAO ainda está abaixo da ADICAO. Use parênteses em (10 + 5)."
+      };
+    }
+  },
+  {
+    id: "sintatico",
+    title: "Missão 2: Desbloqueie a Sintática",
+    goal: "Corrija o erro gramatical (EBNF) abaixo para que o parser desbloqueie a AST e a Análise Semântica.",
+    hint: "Confira o painel âmbar (▲ Erro Sintático): falta o delimitador ';' no final da primeira declaração.",
+    starterCode: `// Missão 2: corrija o erro sintático\nint numero = 10\nint dobro = numero * 2;`,
+    successMsg:
+      "🏆 Desafio concluído! Com a gramática EBNF respeitada, o semáforo liberou a construção da AST e a Tabela de Símbolos.",
+    check: (data) => {
+      if (!data.sintatico?.sucesso) {
+        return { ok: false, msg: "Ainda há um erro bloqueando o Parser. Confira o diagnóstico abaixo do editor." };
+      }
+      const nomes = (data.semantico?.tabelaSimbolos || []).map((s) => s.nome);
+      if (data.semantico?.sucesso && nomes.includes("numero") && nomes.includes("dobro")) {
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        msg: "A sintaxe passou, mas mantenha as variáveis 'numero' e 'dobro' válidas sem erros semânticos."
+      };
+    }
+  },
+  {
+    id: "truncamento",
+    title: "Missão 3: Semântica e Truncamento",
+    goal: "Resolva o erro de tipo (float → int) mantendo a variável 'x' como inteira (int ou i32) e 'y' como float.",
+    hint: "Troque 3.14 por um literal inteiro (ex.: 3). Repare que 'float y = x + 1;' continua válida pela promoção segura i32 → f64!",
+    starterCode: `// Missão 3: elimine a perda de precisão mantendo x inteiro\nint x = 3.14;\nfloat y = x + 1;`,
+    successMsg:
+      "🏆 Desafio concluído! O compilador bloqueia perda de precisão (f64 → i32), mas permite promoção implícita segura (i32 → f64).",
+    check: (data) => {
+      if (!data.semantico?.sucesso) {
+        return { ok: false, msg: "Ainda existe erro semântico. Veja o cartão roxo (◆) abaixo do editor." };
+      }
+      const tabela = data.semantico?.tabelaSimbolos || [];
+      const x = tabela.find((s) => s.nome === "x");
+      const y = tabela.find((s) => s.nome === "y");
+      if (x && x.tipoEtac === "i32" && y && y.tipoEtac === "f64") {
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        msg: "Quase lá! Mantenha 'x' com tipo inteiro (int/i32) e 'y' com tipo real (float/f64)."
+      };
+    }
+  },
+  {
+    id: "escopo",
+    title: "Missão 4: Vazamento de Escopo",
+    goal: "Corrija o escopo abaixo para que 'fora' consiga ler 'interno' sem erro semântico.",
+    hint: "Declare 'int interno = 10;' fora do bloco { ... } ou mova 'int fora = interno;' para dentro do mesmo bloco.",
+    starterCode: `// Missão 4: faça 'fora' enxergar 'interno'\n{\n  int interno = 10;\n}\nint fora = interno;`,
+    successMsg:
+      "🏆 Desafio concluído! Variáveis locais só existem até o fechamento do bloco — confira o Ciclo de Vida delas na Tabela de Símbolos!",
+    check: (data) => {
+      if (!data.semantico?.sucesso) {
+        return { ok: false, msg: "Ainda há erro de escopo/declaração. Confira o diagnóstico semântico abaixo." };
+      }
+      const tabela = data.semantico?.tabelaSimbolos || [];
+      const interno = tabela.find((s) => s.nome === "interno");
+      const fora = tabela.find((s) => s.nome === "fora");
+      if (interno && interno.usado && fora && fora.inicializado) {
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        msg: "Compilou, mas garanta que 'fora' esteja usando a variável 'interno' em sua inicialização."
+      };
+    }
+  }
+];
+
+let activeChallengeIndex = -1;
+const solvedChallenges = new Set();
+
+function acceptTutorialChallenge() {
+  endTutorialTour();
+  openChallengesMode(0);
+}
+
+function openChallengesMode(index = 0) {
+  closeExamplesDropdown();
+  closeAboutPanel();
+  dockHowToButton();
+  expandWorkspace();
+
+  activeChallengeIndex = Math.max(0, Math.min(CHALLENGES.length - 1, index));
+  renderChallengeBanner(true);
+}
+
+function closeChallengesMode() {
+  activeChallengeIndex = -1;
+  const banner = document.getElementById("challengeBanner");
+  if (banner) banner.classList.add("hidden");
+}
+
+function renderChallengeBanner(loadStarterCode = false) {
+  const banner = document.getElementById("challengeBanner");
+  if (!banner || activeChallengeIndex < 0) return;
+
+  const ch = CHALLENGES[activeChallengeIndex];
+  banner.classList.remove("hidden");
+
+  document.getElementById("challengeTitle").textContent = ch.title;
+  document.getElementById("challengeGoal").textContent = ch.goal;
+
+  const hintBox = document.getElementById("challengeHintBox");
+  hintBox.textContent = `💡 Dica: ${ch.hint}`;
+  hintBox.classList.add("hidden");
+
+  const feedback = document.getElementById("challengeFeedback");
+  feedback.classList.add("hidden");
+  document.getElementById("btnChallengeNext").classList.add("hidden");
+
+  const dotsEl = document.getElementById("challengeDots");
+  dotsEl.innerHTML = CHALLENGES.map(
+    (c, idx) => `
+      <button
+        type="button"
+        class="challenge-dot ${idx === activeChallengeIndex ? "active" : ""} ${solvedChallenges.has(c.id) ? "solved" : ""}"
+        title="${escapeHtml(c.title)}"
+        onclick="openChallengesMode(${idx})"
+      >${solvedChallenges.has(c.id) ? "✓" : idx + 1}</button>
+    `
+  ).join("");
+
+  if (loadStarterCode) {
+    const textarea = document.getElementById("codeInput");
+    textarea.value = ch.starterCode;
+    updateCharCounter();
+    clearEditorHighlightBadge();
+    clearErrors();
+    lastAnalysisData = null;
+    lastAnalyzedCode = "";
+    showEmptyTabsState(true);
+    textarea.focus();
+  }
+}
+
+function toggleChallengeHint() {
+  const hintBox = document.getElementById("challengeHintBox");
+  if (hintBox) hintBox.classList.toggle("hidden");
+}
+
+function resetCurrentChallenge() {
+  if (activeChallengeIndex < 0) return;
+  renderChallengeBanner(true);
+}
+
+function nextChallenge() {
+  if (activeChallengeIndex < 0) return;
+  const next = (activeChallengeIndex + 1) % CHALLENGES.length;
+  openChallengesMode(next);
+}
+
+function evaluateActiveChallenge(data) {
+  if (activeChallengeIndex < 0) return;
+  const ch = CHALLENGES[activeChallengeIndex];
+  const feedback = document.getElementById("challengeFeedback");
+  const nextBtn = document.getElementById("btnChallengeNext");
+  if (!ch || !feedback) return;
+
+  const res = ch.check(data);
+  feedback.classList.remove("hidden", "ok", "pending");
+
+  if (res.ok) {
+    solvedChallenges.add(ch.id);
+    feedback.classList.add("ok");
+    feedback.textContent = ch.successMsg;
+    if (nextBtn) {
+      nextBtn.textContent =
+        activeChallengeIndex < CHALLENGES.length - 1 ? "Próximo desafio ▶" : "↺ Rever Missão 1";
+      nextBtn.classList.remove("hidden");
+    }
+    // Atualiza os selos ✓ nos botões das missões sem apagar o código do usuário
+    document.querySelectorAll(".challenge-dot").forEach((dot, idx) => {
+      const id = CHALLENGES[idx]?.id;
+      if (id && solvedChallenges.has(id)) {
+        dot.classList.add("solved");
+        dot.textContent = "✓";
+      }
+    });
+  } else {
+    feedback.classList.add("pending");
+    feedback.textContent = res.msg;
+    if (nextBtn) nextBtn.classList.add("hidden");
+  }
+}
+
+// ===================================================================
 // MODO MÁGICO — ANIMAÇÃO INTERATIVA DAS 8 FASES DE UM COMPILADOR
 // ===================================================================
 
@@ -1806,6 +2309,9 @@ let magicSyntaxErrorSim = false;
 let magicSemanticErrorSim = false;
 let magicOptimizedState = false;
 let magicFinalPath = "native"; // "native" | "stack"
+let magicSourceMode = "guided"; // "guided" | "user"
+let magicUserData = null;
+let magicUserCode = "";
 
 function scheduleMagic(fn, delay) {
   const id = setTimeout(fn, delay);
@@ -1816,6 +2322,116 @@ function scheduleMagic(fn, delay) {
 function clearMagicTimers() {
   magicTimers.forEach((id) => clearTimeout(id));
   magicTimers = [];
+}
+
+// --- Mini-Semáforo em Tempo Real dentro do Modo Mágico ---
+function updateMagicMiniSemaphore(override = null) {
+  const container = document.getElementById("magicMiniSemaphore");
+  if (!container) return;
+
+  const pills = [
+    { key: "lex", label: "1. Léxica", state: "idle" },
+    { key: "syn", label: "2. Sintática/AST", state: "idle" },
+    { key: "sem", label: "3. Semântica", state: "idle" },
+    { key: "etac", label: "4. ETAC/Opt", state: "idle" },
+    { key: "obj", label: "5. Obj (.o)", state: "idle" },
+    { key: "run", label: "6. Execução", state: "idle" }
+  ];
+
+  // Mapeia etapa 0..7 para índice do mini-semáforo 0..5
+  const stageToPill = [0, 1, 1, 2, 3, 3, 4, 5];
+  const currentPillIdx = stageToPill[magicStepIndex] ?? 0;
+
+  if (override?.blockedAt === "lex") {
+    pills[0].state = "err-lex";
+    for (let i = 1; i < pills.length; i++) pills[i].state = "blocked";
+  } else if (override?.blockedAt === "syn") {
+    pills[0].state = "ok";
+    pills[1].state = "err-syn";
+    for (let i = 2; i < pills.length; i++) pills[i].state = "blocked";
+  } else if (override?.blockedAt === "sem") {
+    pills[0].state = "ok";
+    pills[1].state = "ok";
+    pills[2].state = "err-sem";
+    for (let i = 3; i < pills.length; i++) pills[i].state = "blocked";
+  } else {
+    pills.forEach((p, idx) => {
+      if (idx < currentPillIdx) p.state = "ok";
+      else if (idx === currentPillIdx) p.state = "active";
+    });
+  }
+
+  const icons = {
+    idle: "•",
+    active: "▶",
+    ok: "✓",
+    "err-lex": "✖",
+    "err-syn": "▲",
+    "err-sem": "◆",
+    blocked: "🔒"
+  };
+
+  container.innerHTML = pills
+    .map((p, i) => {
+      const cls = p.state === "idle" ? "" : `ms-${p.state}`;
+      const sep = i < pills.length - 1 ? `<span class="m-sem-sep">→</span>` : "";
+      return `<span class="m-sem-pill ${cls}">${icons[p.state]} ${p.label}</span>${sep}`;
+    })
+    .join("");
+}
+
+function getUserCodeBlockReason() {
+  if (!magicUserData) return null;
+  if (!magicUserData.lexico?.sucesso) return "lex";
+  if (!magicUserData.sintatico?.sucesso) return "syn";
+  if (!magicUserData.semantico?.sucesso) return "sem";
+  return null;
+}
+
+async function setMagicSourceMode(mode) {
+  magicSourceMode = mode;
+  document.getElementById("btnMagicModeGuided")?.classList.toggle("active", mode === "guided");
+  document.getElementById("btnMagicModeUser")?.classList.toggle("active", mode === "user");
+
+  if (mode === "user") {
+    const raw = (document.getElementById("codeInput")?.value || "").replace(/\r\n/g, "\n");
+    if (!raw.trim()) {
+      magicUserData = null;
+      magicUserCode = "";
+      renderMagicStage();
+      return;
+    }
+
+    if (lastAnalysisData && lastAnalyzedCode === raw) {
+      magicUserData = lastAnalysisData;
+      magicUserCode = raw;
+      renderMagicStage();
+      return;
+    }
+
+    // Analisa automaticamente o código digitado no editor para o Modo Mágico
+    const stage = document.getElementById("magicStage");
+    if (stage) {
+      stage.innerHTML = `<div class="m-user-notice">Analisando o seu código no backend para montar a animação...</div>`;
+    }
+    try {
+      const resp = await fetch(`${API_BASE}/api/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ codigo: raw })
+      });
+      if (resp.ok) {
+        magicUserData = await resp.json();
+        magicUserCode = raw;
+      } else {
+        magicUserData = null;
+      }
+    } catch {
+      magicUserData = null;
+    }
+  }
+
+  renderMagicStage();
 }
 
 function openMagicMode() {
@@ -1833,6 +2449,12 @@ function openMagicMode() {
 
   document.body.style.overflow = "hidden";
   layer.classList.remove("hidden");
+
+  // Inicia no Exemplo Guiado (o usuário pode alternar para "Usar meu código" a qualquer momento)
+  magicSourceMode = "guided";
+  document.getElementById("btnMagicModeGuided")?.classList.add("active");
+  document.getElementById("btnMagicModeUser")?.classList.remove("active");
+
   magicStepIndex = 0;
   renderMagicStepper();
   renderMagicStage();
@@ -1882,6 +2504,247 @@ function updateMagicSourceHighlight(html) {
   if (el) el.innerHTML = html;
 }
 
+function getUserCodePreviewLine() {
+  if (!magicUserCode) return "(nenhum código digitado no editor)";
+  const lines = magicUserCode.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return "(vazio)";
+  return lines.length > 1 ? `${lines[0]}  (+${lines.length - 1} linha(s))` : lines[0];
+}
+
+// --- Gerador Dinâmico de ETAC, Otimização e Pilha a partir da AST do Usuário ---
+function generateDynamicEtacFromAst(ast) {
+  const instructions = [];
+  let tempCounter = 0;
+  let labelCounter = 0;
+
+  function genExpr(node) {
+    if (!node) return "0";
+    if (node.tipo === "NUMERO") return String(node.atributos?.valor ?? "0");
+    if (node.tipo === "VARIAVEL") return String(node.atributos?.nome ?? "v");
+
+    if (["ADICAO", "SUBTRACAO", "MULTIPLICACAO", "DIVISAO", "COMPARACAO"].includes(node.tipo)) {
+      const a = genExpr(node.filhos?.[0]);
+      const b = genExpr(node.filhos?.[1]);
+      const op = node.atributos?.operador || "+";
+      const t = `t${++tempCounter}`;
+      instructions.push({
+        kind: "BINOP",
+        dest: t,
+        a,
+        b,
+        op,
+        text: `${t} = ${a} ${op} ${b}`,
+        nodeTipo: node.tipo,
+        linha: node.linha || 1
+      });
+      return t;
+    }
+    return "0";
+  }
+
+  function genStmt(node) {
+    if (!node) return;
+    if (node.tipo === "PROGRAMA" || node.tipo === "BLOCO") {
+      (node.filhos || []).forEach(genStmt);
+      return;
+    }
+    if (node.tipo === "DECLARACAO") {
+      const nome = node.atributos?.nome || "x";
+      if (node.filhos && node.filhos.length > 0) {
+        const val = genExpr(node.filhos[0]);
+        instructions.push({
+          kind: "ASSIGN",
+          dest: nome,
+          a: val,
+          text: `${nome} = ${val}`,
+          nodeTipo: "DECLARACAO",
+          linha: node.linha || 1
+        });
+      } else {
+        instructions.push({
+          kind: "DECL",
+          dest: nome,
+          text: `DECL ${nome} (${node.atributos?.tipoDado || "int"})`,
+          nodeTipo: "DECLARACAO",
+          linha: node.linha || 1
+        });
+      }
+      return;
+    }
+    if (node.tipo === "ATRIBUICAO") {
+      const nome = node.atributos?.nome || "x";
+      const val = genExpr(node.filhos?.[0]);
+      instructions.push({
+        kind: "ASSIGN",
+        dest: nome,
+        a: val,
+        text: `${nome} = ${val}`,
+        nodeTipo: "ATRIBUICAO",
+        linha: node.linha || 1
+      });
+      return;
+    }
+    if (node.tipo === "CONDICIONAL") {
+      const cond = genExpr(node.filhos?.[0]);
+      const hasElse = (node.filhos || []).length > 2;
+      const lElse = hasElse ? `L${++labelCounter}` : null;
+      const lEnd = `L${++labelCounter}`;
+      instructions.push({
+        kind: "IF_FALSE",
+        a: cond,
+        target: hasElse ? lElse : lEnd,
+        text: `IF_FALSE ${cond} GOTO ${hasElse ? lElse : lEnd}`,
+        nodeTipo: "CONDICIONAL",
+        linha: node.linha || 1
+      });
+      genStmt(node.filhos?.[1]);
+      if (hasElse) {
+        instructions.push({ kind: "GOTO", target: lEnd, text: `GOTO ${lEnd}`, nodeTipo: "CONDICIONAL", linha: node.linha || 1 });
+        instructions.push({ kind: "LABEL", label: lElse, text: `${lElse}:`, nodeTipo: "CONDICIONAL", linha: node.linha || 1 });
+        genStmt(node.filhos?.[2]);
+      }
+      instructions.push({ kind: "LABEL", label: lEnd, text: `${lEnd}:`, nodeTipo: "CONDICIONAL", linha: node.linha || 1 });
+      return;
+    }
+    if (node.tipo === "LACO") {
+      const lStart = `L${++labelCounter}`;
+      const lEnd = `L${++labelCounter}`;
+      instructions.push({ kind: "LABEL", label: lStart, text: `${lStart}:`, nodeTipo: "LACO", linha: node.linha || 1 });
+      const cond = genExpr(node.filhos?.[0]);
+      instructions.push({ kind: "IF_FALSE", a: cond, target: lEnd, text: `IF_FALSE ${cond} GOTO ${lEnd}`, nodeTipo: "LACO", linha: node.linha || 1 });
+      genStmt(node.filhos?.[1]);
+      instructions.push({ kind: "GOTO", target: lStart, text: `GOTO ${lStart}`, nodeTipo: "LACO", linha: node.linha || 1 });
+      instructions.push({ kind: "LABEL", label: lEnd, text: `${lEnd}:`, nodeTipo: "LACO", linha: node.linha || 1 });
+      return;
+    }
+    if (node.tipo === "RETORNO") {
+      const val = genExpr(node.filhos?.[0]);
+      instructions.push({ kind: "RETURN", a: val, text: `RETURN ${val}`, nodeTipo: "RETORNO", linha: node.linha || 1 });
+    }
+  }
+
+  genStmt(ast);
+  return instructions;
+}
+
+function optimizeDynamicEtac(rawList) {
+  const isNum = (v) => /^\d+(\.\d+)?$/.test(String(v));
+  const constTemps = {};
+  const annotated = [];
+
+  rawList.forEach((ins) => {
+    if (ins.kind === "BINOP") {
+      const a = constTemps[ins.a] ?? ins.a;
+      const b = constTemps[ins.b] ?? ins.b;
+      if (isNum(a) && isNum(b)) {
+        const na = Number(a);
+        const nb = Number(b);
+        let res = null;
+        if (ins.op === "+") res = na + nb;
+        else if (ins.op === "-") res = na - nb;
+        else if (ins.op === "*") res = na * nb;
+        else if (ins.op === "/" && nb !== 0) res = Number((na / nb).toFixed(4));
+        else if (ins.op === "<") res = na < nb ? "true" : "false";
+        else if (ins.op === ">") res = na > nb ? "true" : "false";
+        else if (ins.op === "<=") res = na <= nb ? "true" : "false";
+        else if (ins.op === ">=") res = na >= nb ? "true" : "false";
+        else if (ins.op === "==") res = na === nb ? "true" : "false";
+        else if (ins.op === "!=") res = na !== nb ? "true" : "false";
+
+        if (res !== null) {
+          const resStr = String(res);
+          constTemps[ins.dest] = resStr;
+          annotated.push({ ...ins, eliminated: true, optText: ins.text, note: `pré-calculado → ${resStr}` });
+          return;
+        }
+      }
+      const changed = a !== ins.a || b !== ins.b;
+      annotated.push({
+        ...ins,
+        eliminated: false,
+        optimized: changed,
+        optText: `${ins.dest} = ${a} ${ins.op} ${b}`,
+        note: changed ? "constante propagada" : "mantida"
+      });
+      return;
+    }
+
+    if (ins.kind === "ASSIGN") {
+      const a = constTemps[ins.a] ?? ins.a;
+      const changed = a !== ins.a;
+      annotated.push({
+        ...ins,
+        eliminated: false,
+        optimized: changed,
+        optText: `${ins.dest} = ${a}`,
+        note: changed ? "✓ Otimizado" : "atribuição"
+      });
+      return;
+    }
+
+    if (ins.kind === "RETURN") {
+      const a = constTemps[ins.a] ?? ins.a;
+      const changed = a !== ins.a;
+      annotated.push({
+        ...ins,
+        eliminated: false,
+        optimized: changed,
+        optText: `RETURN ${a}`,
+        note: changed ? "✓ Otimizado" : "retorno"
+      });
+      return;
+    }
+
+    annotated.push({ ...ins, eliminated: false, optimized: false, optText: ins.text, note: "controle de fluxo" });
+  });
+
+  const kept = annotated.filter((x) => !x.eliminated);
+  return { annotated, kept, reducedCount: rawList.length - kept.length };
+}
+
+function buildMiniUserAstElement(node) {
+  const li = document.createElement("li");
+  const roleClass = getAstNodeRole(node.tipo);
+  const sub = formatAstNodeSubtitle(node);
+  const anot = node.anotacaoSemantica;
+  const etacTag = anot?.tipoEtac
+    ? `<span class="vsem-pill vsem-etac-${escapeHtml(anot.tipoEtac)}">${escapeHtml(anot.tipoEtac)}</span>`
+    : "";
+  const errTag = anot?.erroSem ? `<span class="vsem-pill vsem-err">◆</span>` : "";
+
+  const wrap = document.createElement("div");
+  wrap.className = "vtree-node-wrap";
+  const card = document.createElement("div");
+  card.className = `vtree-card ${roleClass} ${anot?.erroSem ? "has-sem-error" : ""}`.trim();
+  card.dataset.magicNodeTipo = node.tipo;
+  card.dataset.magicNodeLine = String(node.linha || 1);
+  card.innerHTML = `
+    <span class="vtree-type">${escapeHtml(node.tipo)}</span>
+    ${sub ? `<span class="vtree-sub">${escapeHtml(sub)}</span>` : ""}
+    ${etacTag || errTag ? `<div class="vtree-sem-badges">${etacTag}${errTag}</div>` : ""}
+  `;
+  card.addEventListener("click", () => {
+    card.closest(".m-mini-tree")?.querySelectorAll(".vtree-card.selected").forEach((c) => c.classList.remove("selected"));
+    card.classList.add("selected");
+    const info = document.getElementById("mUserAstInfo");
+    if (info) {
+      const rule = node.regra_ebnf || "Regra EBNF";
+      const tipoTxt = anot?.tipoEtac ? ` | Tipo ETAC: ${anot.tipoEtac}` : "";
+      info.textContent = `${node.tipo}${sub ? ` (${sub})` : ""} [L${node.linha || 1}:C${node.coluna || 1}]${tipoTxt} — ${rule}`;
+    }
+  });
+  wrap.appendChild(card);
+  li.appendChild(wrap);
+
+  const filhos = Array.isArray(node.filhos) ? node.filhos : [];
+  if (filhos.length > 0) {
+    const ul = document.createElement("ul");
+    filhos.forEach((c) => ul.appendChild(buildMiniUserAstElement(c)));
+    li.appendChild(ul);
+  }
+  return li;
+}
+
 function renderMagicStage() {
   clearMagicTimers();
   if (magicStepIndex < 0 || magicStepIndex >= MAGIC_STAGES.length) return;
@@ -1905,12 +2768,19 @@ function renderMagicStage() {
     dot.classList.toggle("done", i < magicStepIndex);
   });
 
-  updateMagicSourceHighlight("int resultado = 10 + 5 * 2;");
-
   const stage = document.getElementById("magicStage");
   const actions = document.getElementById("magicStageActions");
   stage.innerHTML = "";
   actions.innerHTML = "";
+
+  if (magicSourceMode === "user") {
+    updateMagicSourceHighlight(escapeHtml(getUserCodePreviewLine()));
+    renderMagicUserModeStage(stage, actions);
+    return;
+  }
+
+  updateMagicSourceHighlight("int resultado = 10 + 5 * 2;");
+  updateMagicMiniSemaphore();
 
   const renderers = [
     renderMagicStage1Lexical,
@@ -1925,7 +2795,487 @@ function renderMagicStage() {
   renderers[magicStepIndex](stage, actions);
 }
 
-// --- FASE 1: ANÁLISE LÉXICA ---
+// --- MODO MÁGICO COM O CÓDIGO REAL DO USUÁRIO (8 ETAPAS DINÂMICAS) ---
+function renderMagicUserModeStage(stage, actions) {
+  if (!magicUserCode.trim() || !magicUserData) {
+    updateMagicMiniSemaphore();
+    stage.innerHTML = `
+      <div class="m-user-notice">
+        Digite um programa Mini-C no editor atrás (ou selecione um exemplo) para acompanhar o <strong>seu próprio código</strong> passando pelas 8 etapas do compilador.
+      </div>
+    `;
+    actions.innerHTML = `
+      <button type="button" class="btn-tool btn-tool-primary btn-animated" onclick="setMagicSourceMode('guided')">
+        ✨ Voltar ao Exemplo Guiado
+      </button>
+    `;
+    return;
+  }
+
+  const blockReason = getUserCodeBlockReason();
+  updateMagicMiniSemaphore(blockReason ? { blockedAt: blockReason } : null);
+
+  const lex = magicUserData.lexico;
+  const syn = magicUserData.sintatico;
+  const sem = magicUserData.semantico;
+
+  // Etapa 1: Léxica (Tokens reais do usuário)
+  if (magicStepIndex === 0) {
+    const tokens = (lex.tokens || []).slice(0, 18);
+    const hasMore = (lex.tokens || []).length > tokens.length;
+    const lexErrHtml = !lex.sucesso
+      ? `<div class="m-user-notice notice-lex">✖ Erro Léxico detectado no seu código: ${escapeHtml(lex.erros[0]?.mensagem || "caractere inválido")}. Observe no semáforo acima que as próximas fases foram bloqueadas!</div>`
+      : "";
+
+    stage.innerHTML = `
+      ${lexErrHtml}
+      <div class="m-scan-track">
+        <div id="mScanBeam" class="m-scan-beam"></div>
+        <span>${escapeHtml(getUserCodePreviewLine())}</span>
+      </div>
+      <div class="m-token-grid">
+        ${tokens
+          .map(
+            (t, i) => `
+            <button type="button" class="m-tok-chip" data-idx="${i}">
+              <span class="m-tok-lex type-${escapeHtml(t.tipo)}">${escapeHtml(t.lexema)}</span>
+              <span class="m-tok-cat">${escapeHtml(t.tipo)}</span>
+            </button>
+          `
+          )
+          .join("")}
+      </div>
+      <div class="m-info-strip" id="mLexInfo">
+        ${lex.tokens.length} token(s) gerados pelo Scanner${hasMore ? " (exibindo os 18 primeiros)" : ""}. Clique em um token para inspecionar.
+      </div>
+    `;
+
+    const play = () => {
+      clearMagicTimers();
+      const beam = document.getElementById("mScanBeam");
+      const chips = stage.querySelectorAll(".m-tok-chip");
+      beam.classList.remove("sweeping");
+      chips.forEach((c) => c.classList.remove("revealed", "selected"));
+      void beam.offsetWidth;
+      beam.classList.add("sweeping");
+      chips.forEach((c, idx) => scheduleMagic(() => c.classList.add("revealed"), 140 + idx * 80));
+    };
+
+    stage.querySelectorAll(".m-tok-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const t = tokens[Number(chip.dataset.idx)];
+        stage.querySelectorAll(".m-tok-chip").forEach((c) => c.classList.remove("selected"));
+        chip.classList.add("selected");
+        document.getElementById("mLexInfo").innerHTML =
+          `Lexema: <strong>${escapeHtml(t.lexema)}</strong> | Categoria: <strong>${escapeHtml(t.tipo)}</strong> (L${t.linha}:C${t.coluna})`;
+      });
+    });
+
+    actions.innerHTML = `<button type="button" class="btn-tool btn-tool-primary btn-animated" id="btnReplayUserLex">⚡ Disparar Scanner</button>`;
+    document.getElementById("btnReplayUserLex").addEventListener("click", play);
+    play();
+    return;
+  }
+
+  // Bloqueio léxico impede fases 2..8
+  if (!lex.sucesso) {
+    stage.innerHTML = `
+      <div class="m-user-notice notice-lex">
+        🔒 Esta fase foi <strong>bloqueada</strong> porque o seu código possui erro léxico (${escapeHtml(lex.erros[0]?.mensagem || "")}). Corrija o caractere inválido no editor ou alterne para o Exemplo Guiado.
+      </div>
+    `;
+    return;
+  }
+
+  // Etapa 2: Sintática (regras reais do código do usuário)
+  if (magicStepIndex === 1) {
+    if (!syn.sucesso) {
+      const err = syn.erros[0] || {};
+      stage.innerHTML = `
+        <div class="m-user-notice notice-err">
+          <strong>▲ Erro Sintático no seu código (L${err.linha || 1}:C${err.coluna || 1}):</strong><br/>
+          ${escapeHtml(err.mensagem || "Erro gramatical encontrado.")}<br/>
+          <small>Regra violada: ${escapeHtml(err.regra_ebnf || "EBNF")}</small>
+        </div>
+        <div class="m-info-strip">Observe no semáforo acima que a AST e a Análise Semântica foram bloqueadas automaticamente.</div>
+      `;
+      return;
+    }
+
+    const stmts = (syn.ast?.filhos || []).slice(0, 6);
+    stage.innerHTML = `
+      <div class="m-ebnf-rule">Parser validou <strong>${(syn.ast?.filhos || []).length}</strong> instrução(ões) na raiz <strong>PROGRAMA</strong> conforme a gramática EBNF.</div>
+      <div class="m-slots-row">
+        ${stmts
+          .map(
+            (st, idx) => `
+            <div class="m-slot" data-slot="${idx}">
+              <span class="m-slot-label">Instrução #${idx + 1}</span>
+              <span class="m-slot-val">${escapeHtml(st.tipo)}</span>
+              <span class="m-slot-status">✓ L${st.linha}:C${st.coluna}</span>
+            </div>
+          `
+          )
+          .join("")}
+      </div>
+    `;
+    stage.querySelectorAll(".m-slot").forEach((slot, idx) => {
+      scheduleMagic(() => slot.classList.add("matched"), 120 + idx * 150);
+    });
+    return;
+  }
+
+  // Bloqueio sintático impede fases 3..8
+  if (!syn.sucesso || !syn.ast) {
+    stage.innerHTML = `
+      <div class="m-user-notice notice-err">
+        🔒 Esta fase foi <strong>bloqueada</strong> porque o seu código possui erro sintático. Corrija a gramática no editor para gerar a AST e avançar.
+      </div>
+    `;
+    return;
+  }
+
+  // Etapa 3: AST real do usuário com animação Bottom-Up no palco
+  if (magicStepIndex === 2) {
+    stage.innerHTML = `
+      <div class="m-user-tree-scroll">
+        <div id="mUserAstTree" class="vtree m-mini-tree"></div>
+      </div>
+      <div class="m-info-strip" id="mUserAstInfo">Clique em qualquer nó da sua AST ou acione a animação Bottom-Up abaixo.</div>
+    `;
+    const ul = document.createElement("ul");
+    ul.appendChild(buildMiniUserAstElement(syn.ast));
+    document.getElementById("mUserAstTree").appendChild(ul);
+
+    const playBottomUp = () => {
+      clearMagicTimers();
+      const cards = Array.from(stage.querySelectorAll(".vtree-card")).reverse();
+      cards.forEach((c) => {
+        c.classList.remove("eval-current", "eval-visited", "selected");
+        c.querySelector(".vtree-eval-order")?.remove();
+      });
+      const delay = cards.length > 14 ? 380 : 600;
+      cards.forEach((card, idx) => {
+        scheduleMagic(() => {
+          cards.forEach((c) => {
+            if (c.classList.contains("eval-current")) {
+              c.classList.remove("eval-current");
+              c.classList.add("eval-visited");
+            }
+          });
+          card.classList.add("eval-current");
+          const b = document.createElement("span");
+          b.className = "vtree-eval-order";
+          b.textContent = `${idx + 1}º`;
+          card.appendChild(b);
+          card.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+          const info = document.getElementById("mUserAstInfo");
+          if (info) {
+            info.textContent = `Ordem Bottom-Up (${idx + 1}/${cards.length}): ${card.dataset.magicNodeTipo} (Linha ${card.dataset.magicNodeLine})`;
+          }
+        }, idx * delay);
+      });
+    };
+
+    actions.innerHTML = `<button type="button" class="btn-tool btn-tool-primary btn-animated" id="btnMagicUserBottomUp">▶ Animar ordem (Bottom-Up)</button>`;
+    document.getElementById("btnMagicUserBottomUp").addEventListener("click", playBottomUp);
+    return;
+  }
+
+  // Etapa 4: Análise Semântica real (Tabela de Símbolos + Erros reais)
+  if (magicStepIndex === 3) {
+    const simbolos = sem?.tabelaSimbolos || [];
+    const erros = sem?.erros || [];
+
+    stage.innerHTML = `
+      <div class="m-split-layout">
+        <div class="m-side-panel">
+          <div class="m-side-title">Tabela de Símbolos do seu código (${simbolos.length})</div>
+          <div class="m-etac-list" style="max-height: 190px; overflow-y: auto;">
+            ${
+              simbolos.length === 0
+                ? `<div class="m-node-sub">Nenhuma variável declarada.</div>`
+                : simbolos
+                    .map(
+                      (s) => `
+                    <div class="m-sym-card">
+                      <div><strong>${escapeHtml(s.nome)}</strong> : ${escapeHtml(s.tipo)} &rarr; <strong>${escapeHtml(s.tipoEtac)}</strong></div>
+                      <div class="m-node-sub">Escopo: ${escapeHtml(s.escopo)} (N${s.nivelEscopo ?? 0}) ${s.sombreia ? `• Sombreia ${escapeHtml(s.sombreia)}` : ""}</div>
+                    </div>
+                  `
+                    )
+                    .join("")
+            }
+          </div>
+        </div>
+
+        <div class="m-side-panel">
+          <div class="m-side-title">Veredito Semântico</div>
+          ${
+            erros.length === 0
+              ? `<div class="m-verdict-badge ok">✓ Sem erros semânticos! Todos os tipos, escopos e declarações do seu código estão válidos.</div>`
+              : erros
+                  .slice(0, 3)
+                  .map(
+                    (e) =>
+                      `<div class="m-verdict-badge fail">◆ L${e.linha}: ${escapeHtml(e.regra)} — ${escapeHtml(e.explicacao || e.mensagem)}</div>`
+                  )
+                  .join("")
+          }
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // Bloqueio semântico impede fases 5..8
+  if (!sem?.sucesso) {
+    stage.innerHTML = `
+      <div class="m-user-notice notice-err" style="border-color: var(--err-sem-border); background: var(--err-sem-bg); color: var(--err-sem);">
+        🔒 Esta fase foi <strong>bloqueada</strong> porque o seu código contém ${sem?.erros?.length || 1} erro(s) semântico(s). Corrija os tipos/escopos no editor ou alterne para o Exemplo Guiado.
+      </div>
+    `;
+    return;
+  }
+
+  // Gera ETAC dinâmico a partir da AST real do usuário
+  const rawEtac = generateDynamicEtacFromAst(syn.ast);
+  const optRes = optimizeDynamicEtac(rawEtac);
+
+  // Etapa 5: ETAC Dinâmico
+  if (magicStepIndex === 4) {
+    stage.innerHTML = `
+      <div class="m-side-panel" style="max-width: 580px; width: 100%; margin: 0 auto;">
+        <div class="m-side-title">Código Intermediário ETAC gerado da sua AST (${rawEtac.length} instruções)</div>
+        <div class="m-etac-list" style="max-height: 210px; overflow-y: auto;">
+          ${
+            rawEtac.length === 0
+              ? `<div class="m-node-sub">Nenhuma instrução gerada (código vazio ou apenas comentários).</div>`
+              : rawEtac
+                  .map(
+                    (ins, i) => `
+                    <div class="m-etac-line" data-u-etac="${i}">
+                      <span>${escapeHtml(ins.text)}</span>
+                      <span class="m-node-sub">${escapeHtml(ins.nodeTipo)} (L${ins.linha})</span>
+                    </div>
+                  `
+                  )
+                  .join("")
+          }
+        </div>
+      </div>
+    `;
+    stage.querySelectorAll(".m-etac-line").forEach((el, idx) => {
+      scheduleMagic(() => el.classList.add("active-line"), 120 + idx * 180);
+    });
+    return;
+  }
+
+  // Etapa 6: Otimização Dinâmica (Constant Folding sobre o ETAC do usuário)
+  if (magicStepIndex === 5) {
+    magicOptimizedState = false;
+    const paintUserOpt = () => {
+      const opt = magicOptimizedState;
+      const metricText =
+        optRes.reducedCount > 0
+          ? opt
+            ? `${rawEtac.length} instruções → ${optRes.kept.length} instruções (-${Math.round((optRes.reducedCount / Math.max(1, rawEtac.length)) * 100)}%)`
+            : `ETAC Bruto: ${rawEtac.length} instruções`
+          : `Sem expressões puramente constantes para dobrar (${rawEtac.length} instruções mantidas)`;
+
+      stage.innerHTML = `
+        <div class="m-opt-metrics">
+          <span class="m-metric-pill ${opt && optRes.reducedCount > 0 ? "good" : ""}">${metricText}</span>
+          <span class="m-metric-pill">Técnica: Constant Folding</span>
+        </div>
+        <div class="m-etac-list" style="max-width: 540px; width: 100%; margin: 0 auto; max-height: 205px; overflow-y: auto;">
+          ${optRes.annotated
+            .map(
+              (ins) => `
+              <div class="m-etac-line ${opt && ins.eliminated ? "eliminated" : ""} ${opt && ins.optimized ? "optimized-final" : ""}">
+                <span>${escapeHtml(opt ? ins.optText : ins.text)}</span>
+                <span class="m-node-sub">${escapeHtml(opt ? ins.note : ins.nodeTipo)}</span>
+              </div>
+            `
+            )
+            .join("")}
+        </div>
+      `;
+
+      actions.innerHTML = `
+        <button type="button" class="btn-tool btn-tool-primary btn-animated" id="btnToggleUserOpt">
+          ${opt ? "↺ Ver Antes (ETAC bruto)" : "⚡ Aplicar Otimização"}
+        </button>
+      `;
+      document.getElementById("btnToggleUserOpt").addEventListener("click", () => {
+        clearMagicTimers();
+        magicOptimizedState = !magicOptimizedState;
+        paintUserOpt();
+      });
+    };
+
+    paintUserOpt();
+    if (optRes.reducedCount > 0) {
+      scheduleMagic(() => {
+        magicOptimizedState = true;
+        paintUserOpt();
+      }, 950);
+    }
+    return;
+  }
+
+  // Etapa 7: Assembly e Programa Objeto gerados a partir do ETAC otimizado do usuário
+  if (magicStepIndex === 6) {
+    const sample = optRes.kept.slice(0, 3);
+    const etacTxt = sample.map((s) => s.optText).join("\n") || "NOP";
+    const asmLines = sample.map((s) => {
+      if (s.kind === "ASSIGN") return `MOV R1, ${s.optText.split("=")[1].trim()}\nSTORE [${s.dest}], R1`;
+      if (s.kind === "BINOP") return `LOAD R1, ${s.a}\nOP(${s.op}) R1, ${s.b}`;
+      if (s.kind === "RETURN") return `RET ${s.optText.replace("RETURN ", "")}`;
+      return `; ${s.optText}`;
+    });
+
+    stage.innerHTML = `
+      <div class="m-pipeline-flow">
+        <div class="m-pipe-box" id="mp-etac">
+          <span class="m-pipe-title">1. Seu ETAC Otimizado</span>
+          <div class="m-pipe-code">${escapeHtml(etacTxt)}</div>
+          <span class="m-node-sub">Independente da CPU</span>
+        </div>
+        <div class="m-pipe-arrow">&rarr;</div>
+        <div class="m-pipe-box" id="mp-asm">
+          <span class="m-pipe-title">2. Assembly (Gerador)</span>
+          <div class="m-pipe-code">${escapeHtml(asmLines.join("\n") || "NOP")}</div>
+          <span class="m-node-sub">Instruções da arquitetura</span>
+        </div>
+        <div class="m-pipe-arrow">&rarr;</div>
+        <div class="m-pipe-box" id="mp-obj">
+          <span class="m-pipe-title">3. Programa Objeto (.o)</span>
+          <div class="m-pipe-code">meu_programa.o
+01001011 00010100
+10110010 00001101</div>
+          <span class="m-node-sub">Saída do Montador</span>
+        </div>
+      </div>
+      <div class="m-end-banner">
+        <span>🏁 Aqui termina o trabalho do Compilador</span>
+        <span>•</span>
+        <span>⚠ Pendência: bibliotecas externas e endereços finais ainda não foram ligados</span>
+      </div>
+    `;
+    scheduleMagic(() => document.getElementById("mp-etac")?.classList.add("lit"), 150);
+    scheduleMagic(() => document.getElementById("mp-asm")?.classList.add("lit"), 600);
+    scheduleMagic(() => document.getElementById("mp-obj")?.classList.add("lit-end"), 1100);
+    return;
+  }
+
+  // Etapa 8: Executável vs. Máquina de Pilha com a primeira atribuição/declaração do usuário
+  const firstAssign = optRes.kept.find((i) => i.kind === "ASSIGN") || optRes.kept[0];
+  const targetVar = firstAssign?.dest || "programa";
+  const targetVal = firstAssign?.kind === "ASSIGN" ? firstAssign.optText.split("=")[1].trim() : "OK";
+
+  const paintUserFinal = () => {
+    clearMagicTimers();
+    const isStack = magicFinalPath === "stack";
+    const switchHtml = `
+      <div class="m-path-switch">
+        <button type="button" class="m-path-btn ${!isStack ? "active" : ""}" id="btnPathNative">
+          💻 Caminho Nativo (Linker &rarr; .exe)
+        </button>
+        <button type="button" class="m-path-btn ${isStack ? "active" : ""}" id="btnPathStack">
+          📚 Caminho Máquina de Pilha (Stack / CompilaVis)
+        </button>
+      </div>
+    `;
+
+    if (!isStack) {
+      stage.innerHTML = `
+        ${switchHtml}
+        <div class="m-pipeline-flow">
+          <div class="m-pipe-box" id="mf-1">
+            <span class="m-pipe-title">Ligador (Linker)</span>
+            <div class="m-pipe-code">meu_programa.o
++ bibliotecas.lib</div>
+            <span class="m-node-sub">Resolve endereços</span>
+          </div>
+          <div class="m-pipe-arrow">&rarr;</div>
+          <div class="m-pipe-box" id="mf-2">
+            <span class="m-pipe-title">Executável + Loader</span>
+            <div class="m-pipe-code">meu_programa.exe
+↓ Carregado na RAM</div>
+            <span class="m-node-sub">Pronto para a CPU</span>
+          </div>
+          <div class="m-pipe-arrow">&rarr;</div>
+          <div class="m-pipe-box" id="mf-3">
+            <span class="m-pipe-title">Programa Usável</span>
+            <div class="m-app-window">
+              <div class="m-app-bar">● meu_programa.exe</div>
+              <div class="m-app-out">&gt; ${escapeHtml(targetVar)} = ${escapeHtml(targetVal)}</div>
+            </div>
+            <span class="m-node-sub">Execução concluída!</span>
+          </div>
+        </div>
+      `;
+      scheduleMagic(() => document.getElementById("mf-1")?.classList.add("lit"), 150);
+      scheduleMagic(() => document.getElementById("mf-2")?.classList.add("lit"), 600);
+      scheduleMagic(() => document.getElementById("mf-3")?.classList.add("lit-done"), 1100);
+    } else {
+      stage.innerHTML = `
+        ${switchHtml}
+        <div class="m-pipeline-flow">
+          <div class="m-pipe-box" id="ms-code">
+            <span class="m-pipe-title">Bytecode de Pilha</span>
+            <div class="m-pipe-code">1. PUSH ${escapeHtml(targetVal)}</div>
+            <div class="m-pipe-code">2. STORE ${escapeHtml(targetVar)}</div>
+            <span class="m-node-sub">Gerado do seu código</span>
+          </div>
+          <div class="m-pipe-arrow">&rarr;</div>
+          <div class="m-pipe-box" id="ms-stackbox">
+            <span class="m-pipe-title">Pilha (Stack VM)</span>
+            <div class="m-stack-visual" id="ms-stack-vis"><span class="m-node-sub">Pilha vazia</span></div>
+          </div>
+          <div class="m-pipe-arrow">&rarr;</div>
+          <div class="m-pipe-box" id="ms-mem">
+            <span class="m-pipe-title">Memória da VM</span>
+            <div class="m-app-window">
+              <div class="m-app-bar">● CompilaVis Stack VM</div>
+              <div class="m-app-out" id="ms-mem-out">${escapeHtml(targetVar)} = (aguardando)</div>
+            </div>
+            <span class="m-node-sub">Execução direta na VM</span>
+          </div>
+        </div>
+      `;
+      scheduleMagic(() => {
+        document.getElementById("ms-code")?.classList.add("lit");
+        document.getElementById("ms-stackbox")?.classList.add("lit");
+        const vis = document.getElementById("ms-stack-vis");
+        if (vis) vis.innerHTML = `<div class="m-stack-item">${escapeHtml(targetVal)} (topo)</div>`;
+      }, 300);
+      scheduleMagic(() => {
+        const vis = document.getElementById("ms-stack-vis");
+        const memOut = document.getElementById("ms-mem-out");
+        if (vis) vis.innerHTML = `<span class="m-node-sub">Pilha vazia (desempilhado)</span>`;
+        if (memOut) memOut.textContent = `${targetVar} = ${targetVal} ✓`;
+        document.getElementById("ms-mem")?.classList.add("lit-done");
+      }, 1200);
+    }
+
+    document.getElementById("btnPathNative").addEventListener("click", () => {
+      magicFinalPath = "native";
+      paintUserFinal();
+    });
+    document.getElementById("btnPathStack").addEventListener("click", () => {
+      magicFinalPath = "stack";
+      paintUserFinal();
+    });
+    actions.innerHTML = `<button type="button" class="btn-tool btn-tool-primary btn-animated" id="btnReplayFinal">▶ Executar simulação</button>`;
+    document.getElementById("btnReplayFinal").addEventListener("click", paintUserFinal);
+  };
+
+  paintUserFinal();
+}
+
+// --- FASE 1 (GUIADO): ANÁLISE LÉXICA ---
 function renderMagicStage1Lexical(stage, actions) {
   const tokens = [
     { lex: "int", cat: "PALAVRA_RESERVADA", cls: "type-PALAVRA_RESERVADA" },
@@ -1992,7 +3342,7 @@ function renderMagicStage1Lexical(stage, actions) {
   playScan();
 }
 
-// --- FASE 2: ANÁLISE SINTÁTICA ---
+// --- FASE 2 (GUIADO): ANÁLISE SINTÁTICA + SEMÁFORO DE BLOQUEIO ---
 function renderMagicStage2Syntax(stage, actions) {
   magicSyntaxErrorSim = false;
 
@@ -2000,6 +3350,7 @@ function renderMagicStage2Syntax(stage, actions) {
     clearMagicTimers();
     const isErr = magicSyntaxErrorSim;
 
+    updateMagicMiniSemaphore(isErr ? { blockedAt: "syn" } : null);
     updateMagicSourceHighlight(
       isErr
         ? `int resultado = 10 + 5 * 2 <span class="magic-src-err">[falta ';']</span>`
@@ -2018,7 +3369,7 @@ function renderMagicStage2Syntax(stage, actions) {
       <div class="m-prec-box">
         ${
           isErr
-            ? `<span style="color: var(--err-syn); font-weight: 600;">▲ Erro Sintático simulado: o parser aguardava ';' ao final da declaração e bloqueia a criação da AST.</span>`
+            ? `<span style="color: var(--err-syn); font-weight: 600;">▲ Erro Sintático simulado: o parser aguardava ';' e bloqueia as fases seguintes (veja os cadeados 🔒 no semáforo acima).</span>`
             : `<span>Precedência reconhecida:</span> <span class="m-prec-pill">1º: 5 * 2</span> <span>&rarr;</span> <span class="m-prec-pill">2º: 10 + (resultado)</span>`
         }
       </div>
@@ -2037,11 +3388,8 @@ function renderMagicStage2Syntax(stage, actions) {
 
     stage.querySelectorAll(".m-slot").forEach((slot, idx) => {
       scheduleMagic(() => {
-        if (isErr && idx === 4) {
-          slot.classList.add("slot-error");
-        } else {
-          slot.classList.add("matched");
-        }
+        if (isErr && idx === 4) slot.classList.add("slot-error");
+        else slot.classList.add("matched");
       }, 150 + idx * 170);
     });
   };
@@ -2049,7 +3397,7 @@ function renderMagicStage2Syntax(stage, actions) {
   paintSyntax();
 }
 
-// --- FASE 3: CONSTRUÇÃO DA ÁRVORE (AST) ---
+// --- FASE 3 (GUIADO): CONSTRUÇÃO DA ÁRVORE (AST) ---
 function renderMagicStage3Ast(stage, actions) {
   const nodeMeta = {
     decl: {
@@ -2131,7 +3479,7 @@ function renderMagicStage3Ast(stage, actions) {
   scheduleMagic(() => selectNode("mul"), 350);
 }
 
-// --- FASE 4: ANÁLISE SEMÂNTICA ---
+// --- FASE 4 (GUIADO): ANÁLISE SEMÂNTICA + SEMÁFORO DE BLOQUEIO ---
 function renderMagicStage4Semantic(stage, actions) {
   magicSemanticErrorSim = false;
 
@@ -2142,6 +3490,7 @@ function renderMagicStage4Semantic(stage, actions) {
     const type5 = isErr ? "float" : "int";
     const resExprType = isErr ? "float" : "int";
 
+    updateMagicMiniSemaphore(isErr ? { blockedAt: "sem" } : null);
     updateMagicSourceHighlight(
       isErr
         ? `int resultado = 10 + <span class="magic-src-err">5.5</span> * 2;`
@@ -2212,7 +3561,6 @@ function renderMagicStage4Semantic(stage, actions) {
       paintSemantic();
     });
 
-    // Pulso de tipos subindo de baixo para cima
     scheduleMagic(() => {
       document.getElementById("ms-n5")?.classList.add("sem-pulse");
       document.getElementById("ms-n2")?.classList.add("sem-pulse");
@@ -2248,7 +3596,7 @@ function renderMagicStage4Semantic(stage, actions) {
         tag.textContent = "float → int ✖";
         tag.classList.add("tag-float");
         verdict.textContent =
-          "◆ Erro Semântico: a expressão resultou em 'float' (f64), mas 'resultado' é 'int' (i32). A linguagem bloqueia a perda de precisão.";
+          "◆ Erro Semântico: a expressão resultou em 'float' (f64), mas 'resultado' é 'int' (i32). Observe o bloqueio (🔒) das fases seguintes no semáforo.";
       } else {
         decl.classList.add("sem-ok");
         tag.textContent = "int === int ✓";
@@ -2261,7 +3609,7 @@ function renderMagicStage4Semantic(stage, actions) {
   paintSemantic();
 }
 
-// --- FASE 5: CÓDIGO INTERMEDIÁRIO (ETAC) ---
+// --- FASE 5 (GUIADO): CÓDIGO INTERMEDIÁRIO (ETAC) ---
 function renderMagicStage5Etac(stage, actions) {
   const etacSteps = [
     { id: "t1", code: "t1 = 5 * 2", nodes: ["e-mul", "e-n5", "e-n2"], desc: "1º passo: calcula a subárvore mais profunda (5 * 2) no temporário t1." },
@@ -2334,7 +3682,7 @@ function renderMagicStage5Etac(stage, actions) {
   playSeq();
 }
 
-// --- FASE 6: OTIMIZAÇÃO DE CÓDIGO ---
+// --- FASE 6 (GUIADO): OTIMIZAÇÃO DE CÓDIGO ---
 function renderMagicStage6Optimization(stage, actions) {
   magicOptimizedState = false;
 
@@ -2385,7 +3733,7 @@ function renderMagicStage6Optimization(stage, actions) {
   }, 1100);
 }
 
-// --- FASE 7: GERAÇÃO DE CÓDIGO E PROGRAMA OBJETO (FIM DO COMPILADOR) ---
+// --- FASE 7 (GUIADO): GERAÇÃO DE CÓDIGO E PROGRAMA OBJETO ---
 function renderMagicStage7ObjectCode(stage, actions) {
   stage.innerHTML = `
     <div class="m-pipeline-flow">
@@ -2439,7 +3787,7 @@ STORE [resultado], R1</div>
   playAssembly();
 }
 
-// --- FASE 8: LINKER / EXECUTÁVEL VS. MÁQUINA DE PILHA (STACK) ---
+// --- FASE 8 (GUIADO): LINKER / EXECUTÁVEL VS. MÁQUINA DE PILHA (STACK) ---
 function renderMagicStage8ExecutableVsStack(stage, actions) {
   const paintFinal = () => {
     clearMagicTimers();
@@ -2498,8 +3846,8 @@ function renderMagicStage8ExecutableVsStack(stage, actions) {
         <div class="m-pipeline-flow">
           <div class="m-pipe-box" id="ms-code">
             <span class="m-pipe-title">Bytecode de Pilha</span>
-            <div class="m-pipe-code" id="ms-instr-1">1. PUSH 20</div>
-            <div class="m-pipe-code" id="ms-instr-2">2. STORE resultado</div>
+            <div class="m-pipe-code">1. PUSH 20</div>
+            <div class="m-pipe-code">2. STORE resultado</div>
             <span class="m-node-sub">Dispensa .exe nativo</span>
           </div>
 

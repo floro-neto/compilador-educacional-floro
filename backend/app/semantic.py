@@ -6,7 +6,8 @@ logger = logging.getLogger("compilador.semantic")
 class SemanticAnalyzer:
     """
     Analisador Semântico por percorrimento da AST (tree walk) em passada única,
-    com pilha de escopos, mapeamento de tipos Mini-C -> ETAC e prevenção de erros em cascata.
+    com pilha de escopos, anotação de tipos/escopos/promoções na AST,
+    rastreamento de ciclo de vida das variáveis e prevenção de erros em cascata.
     """
 
     TIPO_ETAC_MAP = {
@@ -31,10 +32,10 @@ class SemanticAnalyzer:
         if not self.ast:
             return {"sucesso": False, "tabelaSimbolos": [], "erros": self.erros}
 
-        logger.info("[SEMANTICO] Iniciando análise semântica (tree walk em passada única).")
-        self._entrar_escopo("global")
+        logger.info("[SEMANTICO] Iniciando análise semântica (AST anotada + ciclo de vida).")
+        self._entrar_escopo("global", self.ast.get("linha", 1), self.ast.get("linhaFim", 1))
         self._visitar(self.ast)
-        self._sair_escopo()
+        self._sair_escopo(self.ast.get("linhaFim", 1), self.ast.get("colunaFim", 1))
 
         sucesso = len(self.erros) == 0
         logger.info(
@@ -49,22 +50,48 @@ class SemanticAnalyzer:
             "erros": self.erros,
         }
 
-    # --- Gerenciamento de Escopos e Símbolos ---
-    def _entrar_escopo(self, nome_escopo):
+    # --- Gerenciamento de Escopos e Ciclo de Vida ---
+    def _entrar_escopo(self, nome_escopo, linha_inicio=1, linha_fim=1):
         nivel = len(self.escopos_ativos)
         self.escopos_ativos.append(
-            {"nome": nome_escopo, "nivel": nivel, "simbolos": {}}
+            {
+                "nome": nome_escopo,
+                "nivel": nivel,
+                "linhaInicio": linha_inicio,
+                "linhaFim": linha_fim,
+                "simbolos": {},
+            }
         )
         logger.debug("[SEMANTICO] Entrou no escopo '%s' (nível %d)", nome_escopo, nivel)
 
-    def _sair_escopo(self):
-        if self.escopos_ativos:
-            escopo = self.escopos_ativos.pop()
-            logger.debug(
-                "[SEMANTICO] Saiu do escopo '%s' (nível %d)",
-                escopo["nome"],
-                escopo["nivel"],
+    def _sair_escopo(self, linha_fim=None, coluna_fim=1):
+        if not self.escopos_ativos:
+            return
+        escopo = self.escopos_ativos.pop()
+        lf = linha_fim if linha_fim is not None else escopo.get("linhaFim", 1)
+
+        for simb in escopo["simbolos"].values():
+            simb["linhaFimEscopo"] = lf
+            simb["eventos"].append(
+                {
+                    "acao": "FIM_ESCOPO",
+                    "linha": lf,
+                    "coluna": coluna_fim,
+                    "linhaFim": lf,
+                    "colunaFim": coluna_fim,
+                    "escopo": escopo["nome"],
+                    "detalhe": (
+                        "Fim do programa (escopo global encerrado)"
+                        if escopo["nivel"] == 0
+                        else f"Deixou de existir ao fechar '{escopo['nome']}'"
+                    ),
+                }
             )
+        logger.debug(
+            "[SEMANTICO] Saiu do escopo '%s' (nível %d)",
+            escopo["nome"],
+            escopo["nivel"],
+        )
 
     def _escopo_atual(self):
         return self.escopos_ativos[-1]
@@ -87,6 +114,39 @@ class SemanticAnalyzer:
     def _eh_numerico(self, tipo):
         return tipo in self.TIPOS_NUMERICOS
 
+    def _anotar_no(
+        self,
+        node,
+        tipo_inferido=None,
+        promocao=None,
+        erro_sem=None,
+        escopo_override=None,
+        nivel_override=None,
+    ):
+        if not node:
+            return
+        escopo_atual = (
+            self._escopo_atual()
+            if self.escopos_ativos
+            else {"nome": "global", "nivel": 0}
+        )
+        anot = node.setdefault("anotacaoSemantica", {})
+        anot["escopo"] = (
+            escopo_override if escopo_override is not None else escopo_atual["nome"]
+        )
+        anot["nivelEscopo"] = (
+            nivel_override if nivel_override is not None else escopo_atual["nivel"]
+        )
+        if tipo_inferido is not None:
+            anot["tipoInferido"] = tipo_inferido
+            anot["tipoEtac"] = (
+                None if tipo_inferido == self.TIPO_ERRO else self._tipo_etac(tipo_inferido)
+            )
+        if promocao is not None:
+            anot["promocao"] = promocao
+        if erro_sem is not None:
+            anot["erroSem"] = erro_sem
+
     def _tipos_compativeis_atribuicao(self, tipo_alvo, tipo_valor):
         if tipo_valor == self.TIPO_ERRO or tipo_alvo == self.TIPO_ERRO:
             return True
@@ -105,6 +165,8 @@ class SemanticAnalyzer:
         linha_fim = node.get("linhaFim", linha) if node else linha
         coluna_fim = node.get("colunaFim", coluna) if node else coluna
         tipo_no = no_ast or (node.get("tipo", "PROGRAMA") if node else "PROGRAMA")
+
+        self._anotar_no(node, erro_sem=regra)
 
         erro = {
             "tipo": "ERRO_SEMANTICO",
@@ -128,6 +190,7 @@ class SemanticAnalyzer:
 
         tipo = node.get("tipo")
         if tipo == "PROGRAMA":
+            self._anotar_no(node)
             for filho in node.get("filhos", []):
                 self._visitar(filho)
             return None
@@ -175,6 +238,7 @@ class SemanticAnalyzer:
         # 1. Bloqueia redeclaração no mesmo escopo
         if nome in escopo_atual["simbolos"]:
             anterior = escopo_atual["simbolos"][nome]
+            self._anotar_no(node, tipo_inferido=tipo_decl)
             self._registrar_erro(
                 node,
                 regra="REDECLARACAO_NO_MESMO_ESCOPO",
@@ -196,6 +260,7 @@ class SemanticAnalyzer:
 
         # 2. Avalia expressão inicial antes de inserir o símbolo no escopo atual
         inicializado = False
+        promocao = None
         if filhos:
             tipo_expr = self._visitar(filhos[0])
             inicializado = True
@@ -203,6 +268,14 @@ class SemanticAnalyzer:
                 self._registrar_erro_incompatibilidade(
                     node, nome, tipo_decl, tipo_expr, contexto="declarada"
                 )
+            elif (
+                tipo_expr != self.TIPO_ERRO
+                and self._tipo_etac(tipo_decl) == "f64"
+                and self._tipo_etac(tipo_expr) == "i32"
+            ):
+                promocao = "i32 → f64"
+
+        self._anotar_no(node, tipo_inferido=tipo_decl, promocao=promocao)
 
         # 3. Registra sombreamento (shadowing) se houver símbolo homônimo em escopo externo
         simbolo_externo = self._buscar_em_escopo_externo(nome)
@@ -222,10 +295,26 @@ class SemanticAnalyzer:
             "coluna": node["coluna"],
             "linhaFim": node.get("linhaFim", node["linha"]),
             "colunaFim": node.get("colunaFim", node["coluna"]),
+            "linhaFimEscopo": escopo_atual.get("linhaFim", node["linha"]),
             "inicializado": inicializado,
             "usado": False,
             "sombreia": sombreia_info,
             "noAst": "DECLARACAO",
+            "eventos": [
+                {
+                    "acao": "DECLARACAO",
+                    "linha": node["linha"],
+                    "coluna": node["coluna"],
+                    "linhaFim": node.get("linhaFim", node["linha"]),
+                    "colunaFim": node.get("colunaFim", node["coluna"]),
+                    "escopo": escopo_atual["nome"],
+                    "detalhe": (
+                        f"Nasceu como {tipo_decl} ({self._tipo_etac(tipo_decl)}) já inicializada"
+                        if inicializado
+                        else f"Nasceu como {tipo_decl} ({self._tipo_etac(tipo_decl)}) sem valor inicial"
+                    ),
+                }
+            ],
         }
 
         escopo_atual["simbolos"][nome] = simbolo
@@ -239,6 +328,7 @@ class SemanticAnalyzer:
 
         simbolo = self._buscar_simbolo(nome)
         if not simbolo:
+            self._anotar_no(node, tipo_inferido=self.TIPO_ERRO)
             self._registrar_erro(
                 node,
                 regra="IDENTIFICADOR_NAO_DECLARADO",
@@ -255,12 +345,37 @@ class SemanticAnalyzer:
             )
             return None
 
+        promocao = None
         if not self._tipos_compativeis_atribuicao(simbolo["tipo"], tipo_expr):
             self._registrar_erro_incompatibilidade(
                 node, nome, simbolo["tipo"], tipo_expr, contexto="declarada"
             )
+        elif (
+            tipo_expr != self.TIPO_ERRO
+            and self._tipo_etac(simbolo["tipo"]) == "f64"
+            and self._tipo_etac(tipo_expr) == "i32"
+        ):
+            promocao = "i32 → f64"
 
+        self._anotar_no(node, tipo_inferido=simbolo["tipo"], promocao=promocao)
+
+        era_inicializado = simbolo["inicializado"]
         simbolo["inicializado"] = True
+        simbolo["eventos"].append(
+            {
+                "acao": "ATRIBUICAO",
+                "linha": node["linha"],
+                "coluna": node["coluna"],
+                "linhaFim": node.get("linhaFim", node["linha"]),
+                "colunaFim": node.get("colunaFim", node["coluna"]),
+                "escopo": self._escopo_atual()["nome"],
+                "detalhe": (
+                    "Recebeu valor inicial"
+                    if not era_inicializado
+                    else f"Valor atualizado ({'promoção ' + promocao if promocao else simbolo['tipoEtac']})"
+                ),
+            }
+        )
         return None
 
     def _registrar_erro_incompatibilidade(
@@ -307,6 +422,7 @@ class SemanticAnalyzer:
         )
 
     def _visitar_condicional(self, node):
+        self._anotar_no(node)
         filhos = node.get("filhos", [])
         if not filhos:
             return None
@@ -314,6 +430,7 @@ class SemanticAnalyzer:
         cond_node = filhos[0]
         tipo_cond = self._visitar(cond_node)
         if tipo_cond != self.TIPO_ERRO and self._tipo_etac(tipo_cond) != "bool":
+            self._anotar_no(node, erro_sem="CONDICAO_NAO_BOOLEANA")
             self._registrar_erro(
                 cond_node,
                 regra="CONDICAO_NAO_BOOLEANA",
@@ -335,6 +452,7 @@ class SemanticAnalyzer:
         return None
 
     def _visitar_laco(self, node):
+        self._anotar_no(node)
         filhos = node.get("filhos", [])
         if not filhos:
             return None
@@ -342,6 +460,7 @@ class SemanticAnalyzer:
         cond_node = filhos[0]
         tipo_cond = self._visitar(cond_node)
         if tipo_cond != self.TIPO_ERRO and self._tipo_etac(tipo_cond) != "bool":
+            self._anotar_no(node, erro_sem="CONDICAO_NAO_BOOLEANA")
             self._registrar_erro(
                 cond_node,
                 regra="CONDICAO_NAO_BOOLEANA",
@@ -364,16 +483,20 @@ class SemanticAnalyzer:
     def _visitar_bloco(self, node):
         contexto = node.get("atributos", {}).get("contexto", "bloco")
         nome_escopo = f"{contexto} (linha {node['linha']})"
-        self._entrar_escopo(nome_escopo)
+        linha_fim = node.get("linhaFim", node["linha"])
+        coluna_fim = node.get("colunaFim", node.get("coluna", 1))
+
+        self._entrar_escopo(nome_escopo, node["linha"], linha_fim)
+        self._anotar_no(node)
         for filho in node.get("filhos", []):
             self._visitar(filho)
-        self._sair_escopo()
+        self._sair_escopo(linha_fim, coluna_fim)
         return None
 
     def _visitar_retorno(self, node):
         filhos = node.get("filhos", [])
-        if filhos:
-            self._visitar(filhos[0])
+        tipo_ret = self._visitar(filhos[0]) if filhos else None
+        self._anotar_no(node, tipo_inferido=tipo_ret)
         return None
 
     def _visitar_operacao_aritmetica(self, node):
@@ -383,9 +506,11 @@ class SemanticAnalyzer:
         tipo_dir = self._visitar(filhos[1])
 
         if tipo_esq == self.TIPO_ERRO or tipo_dir == self.TIPO_ERRO:
+            self._anotar_no(node, tipo_inferido=self.TIPO_ERRO)
             return self.TIPO_ERRO
 
         if not self._eh_numerico(tipo_esq) or not self._eh_numerico(tipo_dir):
+            self._anotar_no(node, tipo_inferido=self.TIPO_ERRO)
             self._registrar_erro(
                 node,
                 regra="OPERANDOS_ARITMETICOS_INVALIDOS",
@@ -402,8 +527,14 @@ class SemanticAnalyzer:
             )
             return self.TIPO_ERRO
 
-        if tipo_esq in self.TIPOS_FLUTUANTES or tipo_dir in self.TIPOS_FLUTUANTES:
+        esq_float = tipo_esq in self.TIPOS_FLUTUANTES
+        dir_float = tipo_dir in self.TIPOS_FLUTUANTES
+        if esq_float or dir_float:
+            promocao = "i32 → f64" if (esq_float != dir_float) else None
+            self._anotar_no(node, tipo_inferido="float", promocao=promocao)
             return "float"
+
+        self._anotar_no(node, tipo_inferido="int")
         return "int"
 
     def _visitar_comparacao(self, node):
@@ -413,10 +544,12 @@ class SemanticAnalyzer:
         tipo_dir = self._visitar(filhos[1])
 
         if tipo_esq == self.TIPO_ERRO or tipo_dir == self.TIPO_ERRO:
+            self._anotar_no(node, tipo_inferido=self.TIPO_ERRO)
             return self.TIPO_ERRO
 
         if op in ("<", ">", "<=", ">="):
             if not self._eh_numerico(tipo_esq) or not self._eh_numerico(tipo_dir):
+                self._anotar_no(node, tipo_inferido=self.TIPO_ERRO)
                 self._registrar_erro(
                     node,
                     regra="OPERANDOS_RELACIONAIS_INVALIDOS",
@@ -432,6 +565,12 @@ class SemanticAnalyzer:
                     solucao=f"Compare apenas valores numéricos ao utilizar '{op}'.",
                 )
                 return self.TIPO_ERRO
+            promocao = (
+                "i32 → f64"
+                if (tipo_esq in self.TIPOS_FLUTUANTES) != (tipo_dir in self.TIPOS_FLUTUANTES)
+                else None
+            )
+            self._anotar_no(node, tipo_inferido="bool", promocao=promocao)
             return "bool"
 
         ambos_numericos = self._eh_numerico(tipo_esq) and self._eh_numerico(tipo_dir)
@@ -439,6 +578,7 @@ class SemanticAnalyzer:
             self._tipo_etac(tipo_esq) == "bool" and self._tipo_etac(tipo_dir) == "bool"
         )
         if not (ambos_numericos or ambos_bool):
+            self._anotar_no(node, tipo_inferido=self.TIPO_ERRO)
             self._registrar_erro(
                 node,
                 regra="OPERANDOS_RELACIONAIS_INVALIDOS",
@@ -454,19 +594,21 @@ class SemanticAnalyzer:
             )
             return self.TIPO_ERRO
 
+        self._anotar_no(node, tipo_inferido="bool")
         return "bool"
 
     def _visitar_numero(self, node):
         categoria = node.get("atributos", {}).get("categoria", "LITERAL_INTEIRO")
-        if categoria in ("LITERAL_FLOAT", "LITERAL_REAL"):
-            return "float"
-        return "int"
+        tipo = "float" if categoria in ("LITERAL_FLOAT", "LITERAL_REAL") else "int"
+        self._anotar_no(node, tipo_inferido=tipo)
+        return tipo
 
     def _visitar_variavel(self, node):
         nome = node.get("atributos", {}).get("nome")
         simbolo = self._buscar_simbolo(nome)
 
         if not simbolo:
+            self._anotar_no(node, tipo_inferido=self.TIPO_ERRO)
             self._registrar_erro(
                 node,
                 regra="IDENTIFICADOR_NAO_DECLARADO",
@@ -484,6 +626,23 @@ class SemanticAnalyzer:
             return self.TIPO_ERRO
 
         simbolo["usado"] = True
+        simbolo["eventos"].append(
+            {
+                "acao": "LEITURA",
+                "linha": node["linha"],
+                "coluna": node["coluna"],
+                "linhaFim": node.get("linhaFim", node["linha"]),
+                "colunaFim": node.get("colunaFim", node["coluna"]),
+                "escopo": self._escopo_atual()["nome"],
+                "detalhe": (
+                    "Lida antes de ser inicializada (⚠ erro)"
+                    if not simbolo["inicializado"]
+                    else f"Lida em expressão ({simbolo['tipoEtac']})"
+                ),
+            }
+        )
+
+        self._anotar_no(node, tipo_inferido=simbolo["tipo"])
 
         if not simbolo["inicializado"]:
             self._registrar_erro(

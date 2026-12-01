@@ -378,3 +378,66 @@ def test_consistencia_tokens_ast_e_tabela_simbolos():
     for tok, simb in zip(tokens_tipo, tabela):
         assert simb["linha"] == tok["linha"]
         assert simb["coluna"] == tok["coluna"]
+
+def test_ast_anotada_tipos_promocao_e_escopos():
+    codigo = "int x = 10;\nfloat y = x + 2.5;\n{\n  int z = 1;\n}"
+    response = client.post("/api/analyze", json={"codigo": codigo})
+    data = response.json()
+
+    assert data["semantico"]["sucesso"] is True
+    ast = data["sintatico"]["ast"]
+
+    # Soma mista (int + float) deve registrar tipo f64 e promoção i32 -> f64
+    soma_y = ast["filhos"][1]["filhos"][0]
+    assert soma_y["anotacaoSemantica"]["tipoEtac"] == "f64"
+    assert soma_y["anotacaoSemantica"]["promocao"] == "i32 → f64"
+    assert soma_y["anotacaoSemantica"]["nivelEscopo"] == 0
+
+    # Bloco interno e declaração dentro dele devem registrar nível 1
+    bloco = ast["filhos"][2]
+    assert bloco["anotacaoSemantica"]["nivelEscopo"] == 1
+    assert bloco["filhos"][0]["anotacaoSemantica"]["nivelEscopo"] == 1
+
+
+def test_ast_anotada_marca_no_com_erro_semantico():
+    response = client.post("/api/analyze", json={"codigo": "int x = 3.14;"})
+    data = response.json()
+
+    assert data["semantico"]["sucesso"] is False
+    decl_x = data["sintatico"]["ast"]["filhos"][0]
+    assert decl_x["anotacaoSemantica"]["erroSem"] == "TIPO_INCOMPATIVEL_ATRIBUICAO"
+
+
+def test_ciclo_de_vida_variaveis_e_sombreamento():
+    codigo = """int x = 10;
+float y = x + 2.5;
+{
+  float x = 3.5;
+  x = x + 1;
+}
+x = x + 2;"""
+    response = client.post("/api/analyze", json={"codigo": codigo})
+    data = response.json()
+
+    assert data["semantico"]["sucesso"] is True
+    tabela = data["semantico"]["tabelaSimbolos"]
+
+    x_global = [s for s in tabela if s["nome"] == "x" and s["nivelEscopo"] == 0][0]
+    x_interno = [s for s in tabela if s["nome"] == "x" and s["nivelEscopo"] == 1][0]
+
+    assert [e["acao"] for e in x_global["eventos"]] == [
+        "DECLARACAO",
+        "LEITURA",
+        "LEITURA",
+        "ATRIBUICAO",
+        "FIM_ESCOPO",
+    ]
+    assert x_global["eventos"][-1]["linha"] == 7
+
+    assert [e["acao"] for e in x_interno["eventos"]] == [
+        "DECLARACAO",
+        "LEITURA",
+        "ATRIBUICAO",
+        "FIM_ESCOPO",
+    ]
+    assert x_interno["eventos"][-1]["linha"] == 6

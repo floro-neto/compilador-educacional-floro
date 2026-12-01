@@ -44,7 +44,7 @@
               <button type="button" class="btn-close-panel" onclick="closeAboutPanel()" aria-label="Fechar menu">&times;</button>
             </div>
             <div class="about-menu-body">
-              <p class="about-menu-hint">Escolha como deseja explorar o funcionamento de um compilador:</p>
+              <p class="about-menu-hint">Escolha como deseja explorar e praticar o funcionamento de um compilador:</p>
 
               <button type="button" class="about-option-card btn-animated" onclick="showAboutTheory()">
                 <span class="option-icon">📖</span>
@@ -61,6 +61,14 @@
                     <strong>Modo Mágico</strong>
                     <small>Animação interativa em 8 etapas mostrando cada fase em ação.</small>
                   </span>
+                </span>
+              </button>
+
+              <button type="button" id="btnChallengesOption" class="about-option-card about-option-challenge btn-animated" onclick="openChallengesMode(0)">
+                <span class="option-icon">🎯</span>
+                <span class="option-text">
+                  <strong>Modo Desafios (Caça ao Bug)</strong>
+                  <small>4 missões práticas de precedência, sintaxe, tipos e escopo validadas ao vivo.</small>
                 </span>
               </button>
             </div>
@@ -133,6 +141,27 @@
     <main class="workspace" id="workspace">
       <!-- Coluna Esquerda (inicia centralizada, desliza para a esquerda ao executar) -->
       <section class="left-column" id="leftColumn">
+        <!-- Painel de Desafios Interativos (Caça ao Bug) -->
+          <div id="challengeBanner" class="challenge-banner hidden" aria-live="polite">
+            <div class="challenge-top">
+              <div class="challenge-title-row">
+                <span class="challenge-pill">🎯 Modo Desafio</span>
+                <strong id="challengeTitle">Missão 1</strong>
+              </div>
+              <div class="challenge-controls">
+                <div class="challenge-dots" id="challengeDots"></div>
+                <button type="button" class="btn-mini-link" onclick="closeChallengesMode()">Sair</button>
+              </div>
+            </div>
+            <p id="challengeGoal" class="challenge-goal"></p>
+            <div id="challengeHintBox" class="challenge-hint hidden"></div>
+            <div id="challengeFeedback" class="challenge-feedback hidden"></div>
+            <div class="challenge-actions">
+              <button type="button" class="btn-mini-link" onclick="toggleChallengeHint()">💡 Ver dica</button>
+              <button type="button" class="btn-mini-link" onclick="resetCurrentChallenge()">↺ Restaurar código</button>
+              <button type="button" id="btnChallengeNext" class="btn-mini-link btn-challenge-next hidden" onclick="nextChallenge()">Próximo desafio ▶</button>
+            </div>
+          </div>
         <div class="editor-card" id="editorCard">
           <div class="editor-header">
             <div class="editor-title">
@@ -201,7 +230,13 @@
                   <span class="item-title">Erro Semântico (Não inicializada / Escopo)</span>
                   <span class="item-tag tag-sem">Semântico</span>
                 </button>
+               <div class="dropdown-divider"></div>
+                <button type="button" class="dropdown-item" onclick="openChallengesMode(0)">
+                  <span class="item-title">🎯 Modo Desafios (Caça ao Bug)</span>
+                  <span class="item-tag tag-challenge">4 missões</span>
+                </button>
               </div>
+            </div>
 
             <!-- Canto inferior direito: Botão Executar -->
             <button id="btnAnalyze" type="button" class="btn-primary btn-animated" onclick="analyzeCode()">
@@ -227,6 +262,32 @@
       <!-- Coluna Direita (aparece animada à direita com abas de funções) -->
       <section class="right-column" id="rightColumn" aria-label="Painel de Resultados">
         <div class="results-card" id="resultsPanel">
+          <!-- Semáforo Visual do Pipeline em Tempo Real -->
+          <div id="pipelineSemaphore" class="pipeline-semaphore" aria-label="Status das fases do compilador">
+            <button type="button" class="pipe-stage state-idle" id="pipeStageLex" onclick="handlePipelineClick('lexico')">
+              <span class="pipe-stage-num">1</span>
+              <span class="pipe-stage-info">
+                <strong>Léxica</strong>
+                <small id="pipeStatusLex">Aguardando</small>
+              </span>
+            </button>
+            <span class="pipe-connector" id="pipeConn1" aria-hidden="true">──▶</span>
+            <button type="button" class="pipe-stage state-idle" id="pipeStageSyn" onclick="handlePipelineClick('sintatico')">
+              <span class="pipe-stage-num">2</span>
+              <span class="pipe-stage-info">
+                <strong>Sintática</strong>
+                <small id="pipeStatusSyn">Aguardando</small>
+              </span>
+            </button>
+            <span class="pipe-connector" id="pipeConn2" aria-hidden="true">──▶</span>
+            <button type="button" class="pipe-stage state-idle" id="pipeStageSem" onclick="handlePipelineClick('semantico')">
+              <span class="pipe-stage-num">3</span>
+              <span class="pipe-stage-info">
+                <strong>Semântica</strong>
+                <small id="pipeStatusSem">Aguardando</small>
+              </span>
+            </button>
+          </div>
          <!-- Abas de Funções -->
           <div class="tabs-bar" role="tablist" id="tabsBar">
             <button
@@ -361,7 +422,7 @@
                 </button>
               </div>
 
-              <!-- Barra de Ferramentas da AST -->
+             <!-- Barra de Ferramentas da AST -->
               <div class="ast-toolbar">
                 <div class="ast-toolbar-group" id="astTreeControls">
                   <button type="button" id="btnAstExpandAll" class="btn-tool btn-animated" onclick="expandAllAst()">
@@ -372,6 +433,15 @@
                   </button>
                 </div>
 
+                <div class="ast-toolbar-group" id="astSemanticControls">
+                  <button type="button" id="btnAstToggleAnnotations" class="btn-tool active-toggle btn-animated" onclick="toggleAstAnnotations()">
+                    🏷️ Tipos &amp; Escopos: ON
+                  </button>
+                  <button type="button" id="btnAstAnimateEval" class="btn-tool btn-tool-primary btn-animated" onclick="toggleAstEvalAnimation()">
+                    ▶ Animar avaliação
+                  </button>
+                </div>
+
                 <div class="ast-toolbar-group" id="astZoomControls">
                   <button type="button" class="btn-tool btn-animated" onclick="adjustAstZoom(-0.15)" title="Diminuir zoom">−</button>
                   <button type="button" id="btnAstZoomReset" class="btn-tool btn-animated" onclick="resetAstZoom()" title="Restaurar zoom">100%</button>
@@ -379,10 +449,16 @@
                 </div>
 
                 <div class="ast-toolbar-group">
-                  <button type="button" id="btnAstExportJson" class="btn-tool btn-tool-primary btn-animated" onclick="exportAstJson()">
+                  <button type="button" id="btnAstExportJson" class="btn-tool btn-animated" onclick="exportAstJson()">
                     ⬇ Exportar JSON
                   </button>
                 </div>
+              </div>
+
+              <!-- Barra de status da animação Bottom-Up sobre o código do usuário -->
+              <div id="astEvalBanner" class="ast-eval-banner hidden">
+                <span id="astEvalStatus">Preparando ordem de avaliação...</span>
+                <button type="button" class="btn-mini-link" onclick="stopAstEvalAnimation()">Parar</button>
               </div>
 
               <!-- Inspetor do Nó Selecionado (Regra EBNF + Destaque do Código) -->
@@ -399,6 +475,7 @@
                     <strong>Regra EBNF:</strong> <code id="inspectorNodeRule"></code>
                   </div>
                   <div class="inspector-attrs hidden" id="inspectorNodeAttrs"></div>
+                  <div class="inspector-semantic hidden" id="inspectorNodeSemantic"></div>
                   <div class="inspector-snippet-label">Trecho correspondente no código:</div>
                   <pre class="inspector-snippet" id="inspectorCodeSnippet"></pre>
                 </div>
@@ -438,12 +515,28 @@
             <div id="symbolsContent" class="pane-content hidden">
               <div id="symbolsWarningNotice" class="symbols-warning-notice hidden"></div>
               <div class="category-summary" id="symbolsSummary"></div>
+              <!-- Painel Interativo de Ciclo de Vida da Variável Selecionada -->
+              <div id="symbolLifecyclePanel" class="lifecycle-panel hidden">
+                <div class="lifecycle-header">
+                  <div class="lifecycle-title-wrap">
+                    <span class="lifecycle-badge">🕒 Ciclo de Vida</span>
+                    <strong id="lifecycleVarTitle"></strong>
+                  </div>
+                  <button type="button" class="btn-mini-link" onclick="closeSymbolLifecycle()">Fechar &times;</button>
+                </div>
+                <div id="lifecycleMeta" class="lifecycle-meta"></div>
+                <div id="lifecycleShadowNote" class="lifecycle-shadow-note hidden"></div>
+                <ol id="lifecycleTimeline" class="lifecycle-timeline"></ol>
+              </div>
               <div class="subpanel-label">
                 Símbolos por escopo (clique em uma linha para destacar a declaração no editor)
               </div>
               <div id="symbolsScopeList" class="scope-list"></div>
             </div>
           </div>
+        </div>
+      </section>
+    </main>
 
     <footer class="app-footer">
       <p>Disciplina de Compiladores &bull; CompilaVis</p>
@@ -458,8 +551,8 @@
     <div id="tourTooltip" class="tour-tooltip">
       <div id="tourArrow" class="tour-arrow hidden" aria-hidden="true"></div>
 
-      <div class="tour-header">
-        <span id="tourStepCounter" class="tour-step-badge">1 / 6</span>
+      <<div class="tour-header">
+        <span id="tourStepCounter" class="tour-step-badge">1 / 8</span>
         <button type="button" id="btnTourSkip" class="btn-close-panel" onclick="endTutorialTour()" aria-label="Encerrar tutorial">&times;</button>
       </div>
 
@@ -496,11 +589,21 @@
       <!-- Barra de Progresso Clicável das 8 Etapas -->
       <nav class="magic-stepper" id="magicStepper" aria-label="Fases do compilador"></nav>
 
-      <!-- Código-Exemplo Contínuo -->
+     <!-- Código-Exemplo Contínuo + Alternância Exemplo Guiado / Código do Usuário -->
       <div class="magic-source-bar">
-        <span class="magic-source-label">Código-exemplo:</span>
+        <div class="magic-source-toggle" role="group" aria-label="Origem do código no Modo Mágico">
+          <button type="button" id="btnMagicModeGuided" class="m-src-btn active" onclick="setMagicSourceMode('guided')">
+            ✨ Exemplo Guiado
+          </button>
+          <button type="button" id="btnMagicModeUser" class="m-src-btn" onclick="setMagicSourceMode('user')">
+            🧑‍💻 Usar meu código
+          </button>
+        </div>
         <code id="magicSourceCode" class="magic-source-code">int resultado = 10 + 5 * 2;</code>
       </div>
+
+      <!-- Mini-Semáforo Visual do Pipeline dentro do Modo Mágico -->
+      <div id="magicMiniSemaphore" class="magic-mini-semaphore" aria-label="Semáforo do pipeline no Modo Mágico"></div>
 
       <!-- Palco Animado Interativo -->
       <div class="magic-stage" id="magicStage"></div>

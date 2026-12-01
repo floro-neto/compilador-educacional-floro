@@ -3721,3 +3721,742 @@ button,
     padding: 1em 0.75em 1.25em;
   }
 }
+
+/* ===================================================================
+   ETAPA B: SEMÁFORO DO PIPELINE, AST ANOTADA, BOTTOM-UP E CICLO DE VIDA
+   =================================================================== */
+
+/* --- 1. Semáforo Visual do Pipeline --- */
+.pipeline-semaphore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.7rem 0.9rem;
+  background: var(--bg-surface-alt);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.pipe-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.46rem 0.65rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.pipe-stage:hover {
+  transform: translateY(-1px);
+  border-color: var(--primary);
+}
+
+.pipe-stage-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.pipe-stage-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pipe-stage-info strong {
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+.pipe-stage-info small {
+  font-size: 0.7rem;
+  color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pipe-connector {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.76rem;
+  color: var(--text-soft);
+  flex-shrink: 0;
+  transition: color 0.2s ease;
+}
+
+.pipe-connector.conn-ok { color: var(--success); }
+.pipe-connector.conn-blocked { color: var(--err-lex); opacity: 0.55; }
+
+/* Estados do Semáforo */
+.pipe-stage.state-ok {
+  border-color: color-mix(in srgb, var(--success) 60%, transparent);
+  background: var(--success-soft);
+}
+.pipe-stage.state-ok .pipe-stage-num {
+  background: var(--success);
+  border-color: var(--success);
+  color: #062112;
+}
+.pipe-stage.state-ok small { color: var(--success); font-weight: 600; }
+
+.pipe-stage.state-err-lex {
+  border-color: var(--err-lex-border);
+  background: var(--err-lex-bg);
+}
+.pipe-stage.state-err-lex .pipe-stage-num {
+  background: var(--err-lex);
+  border-color: var(--err-lex);
+  color: #ffffff;
+}
+.pipe-stage.state-err-lex small { color: var(--err-lex); font-weight: 600; }
+
+.pipe-stage.state-err-syn {
+  border-style: dashed;
+  border-color: var(--err-syn-border);
+  background: var(--err-syn-bg);
+}
+.pipe-stage.state-err-syn .pipe-stage-num {
+  background: var(--err-syn);
+  border-color: var(--err-syn);
+  color: #091120;
+}
+.pipe-stage.state-err-syn small { color: var(--err-syn); font-weight: 600; }
+
+.pipe-stage.state-err-sem {
+  border-color: var(--err-sem-border);
+  background: var(--err-sem-bg);
+}
+.pipe-stage.state-err-sem .pipe-stage-num {
+  background: var(--err-sem);
+  border-color: var(--err-sem);
+  color: #ffffff;
+}
+.pipe-stage.state-err-sem small { color: var(--err-sem); font-weight: 600; }
+
+.pipe-stage.state-blocked {
+  opacity: 0.62;
+  border-style: dotted;
+  background: var(--bg-input);
+}
+
+/* --- 2. AST Anotada (Tipos ETAC, Promoção, Erros e Escopos) --- */
+.btn-tool.active-toggle {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--accent);
+}
+
+.vtree-sem-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.22em;
+  margin-top: 0.2em;
+}
+
+.vtree.hide-annotations .vtree-sem-badges,
+.vtree.hide-annotations .vtree-scope-pill {
+  display: none;
+}
+
+.vsem-pill {
+  font-size: 0.65em;
+  font-weight: 700;
+  padding: 0.08em 0.45em;
+  border-radius: 999px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.vsem-etac-i32 { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
+.vsem-etac-f64 { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+.vsem-etac-bool { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+
+[data-theme="light"] .vsem-etac-i32 { color: #1d4ed8; }
+[data-theme="light"] .vsem-etac-f64 { color: #047857; }
+[data-theme="light"] .vsem-etac-bool { color: #b45309; }
+
+.vsem-promo {
+  background: rgba(14, 165, 233, 0.2);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+
+[data-theme="light"] .vsem-promo { color: #0369a1; }
+
+.vsem-err {
+  background: var(--err-sem-bg);
+  color: var(--err-sem);
+  border: 1px solid var(--err-sem-border);
+}
+
+.vtree-scope-pill {
+  font-size: 0.62em;
+  font-weight: 700;
+  padding: 0.08em 0.46em;
+  border-radius: 6px;
+  margin-top: 0.16em;
+  background: var(--bg-surface-alt);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+}
+
+/* Destaque visual de escopos aninhados e erro semântico na árvore */
+.vtree:not(.hide-annotations) .vtree-card.scope-lvl-1 {
+  box-shadow: inset 0 3px 0 #38bdf8, 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+.vtree:not(.hide-annotations) .vtree-card.scope-lvl-2 {
+  box-shadow: inset 0 3px 0 #c084fc, 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+.vtree:not(.hide-annotations) .vtree-card.scope-lvl-3 {
+  box-shadow: inset 0 3px 0 #f472b6, 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+.vtree:not(.hide-annotations) .vtree-card.has-sem-error {
+  border-color: var(--err-sem) !important;
+  box-shadow: 0 0 0 2px var(--err-sem-bg), 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.inspector-semantic {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.inspector-semantic strong {
+  color: var(--text-main);
+}
+
+/* --- 3. Animação Bottom-Up na AST Real --- */
+.ast-eval-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.7rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  border: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
+  font-family: 'Fira Code', monospace;
+  font-size: 0.78rem;
+  color: var(--accent);
+}
+
+.vtree-eval-order {
+  position: absolute;
+  top: -0.75em;
+  right: -0.65em;
+  z-index: 4;
+  min-width: 1.9em;
+  padding: 0.12em 0.4em;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.68em;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45);
+  animation: evalBadgePop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes evalBadgePop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.vtree-card.eval-current {
+  border-color: var(--primary) !important;
+  background: color-mix(in srgb, var(--primary) 24%, var(--bg-surface)) !important;
+  transform: scale(1.06);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.vtree-card.eval-visited {
+  border-color: var(--success) !important;
+}
+
+.vtree-card.eval-visited .vtree-eval-order {
+  background: var(--success);
+  color: #062112;
+}
+
+/* --- 4. Mapa de Ciclo de Vida da Variável --- */
+.lifecycle-panel {
+  margin-bottom: 0.95rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 12px;
+  background: var(--bg-input);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 55%, var(--border-color));
+  animation: fadeSlideUp 0.22s ease;
+}
+
+.lifecycle-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.lifecycle-title-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+}
+
+.lifecycle-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--accent);
+}
+
+.lifecycle-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.lifecycle-shadow-note {
+  margin-bottom: 0.6rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  background: var(--err-sem-bg);
+  border: 1px solid var(--err-sem-border);
+  color: var(--err-sem);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.lifecycle-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0.15rem 0 0 0.85rem;
+  border-left: 2px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.lifecycle-event {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.42rem 0.65rem;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
+}
+
+.lifecycle-event:hover {
+  border-color: var(--primary);
+  background: var(--bg-hover);
+  transform: translateX(2px);
+}
+
+.lifecycle-event::before {
+  content: "";
+  position: absolute;
+  left: -1.24rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary);
+  border: 2px solid var(--bg-input);
+}
+
+.lifecycle-event.ev-decl::before { background: var(--success); }
+.lifecycle-event.ev-read::before { background: #38bdf8; }
+.lifecycle-event.ev-write::before { background: var(--err-syn); }
+.lifecycle-event.ev-end::before { background: var(--err-lex); }
+
+.lifecycle-ev-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.lifecycle-ev-tag {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.1rem 0.42rem;
+  border-radius: 6px;
+  background: var(--bg-surface-alt);
+  color: var(--text-main);
+}
+
+.lifecycle-ev-pos {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.72rem;
+  color: var(--accent);
+}
+
+.sym-actions-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+/* Responsividade Mobile para Etapa B */
+@media (max-width: 640px) {
+  .pipeline-semaphore {
+    padding: 0.55rem 0.6rem;
+    gap: 0.25rem;
+  }
+
+  .pipe-stage {
+    padding: 0.38rem 0.45rem;
+    gap: 0.35rem;
+  }
+
+  .pipe-stage-num {
+    width: 20px;
+    height: 20px;
+    font-size: 0.68rem;
+  }
+
+  .pipe-stage-info strong { font-size: 0.72rem; }
+  .pipe-stage-info small { font-size: 0.64rem; }
+  .pipe-connector { font-size: 0.65rem; }
+}
+
+/* ===================================================================
+   ETAPA C: MODO DESAFIOS, BOTÃO NO TUTORIAL E MODO MÁGICO DINÂMICO
+   =================================================================== */
+
+.tag-challenge {
+  background: var(--primary-soft);
+  color: var(--accent);
+}
+
+/* Destaque do card "Modo Desafios" dentro do dropdown Sobre Compiladores */
+.about-option-challenge {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border-color));
+  background: color-mix(in srgb, var(--success) 7%, var(--bg-surface-alt));
+}
+
+.about-option-challenge:hover {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 15%, var(--bg-surface-alt));
+}
+
+/* --- Painel de Desafios (Caça ao Bug) acima do Editor --- */
+.challenge-banner {
+  margin-bottom: 0.9rem;
+  padding: 0.9rem 1rem;
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 55%, var(--border-color));
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  animation: fadeSlideUp 0.25s ease;
+}
+
+.challenge-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.challenge-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.challenge-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.18rem 0.58rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--accent);
+}
+
+.challenge-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.challenge-dots {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.challenge-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-alt);
+  color: var(--text-muted);
+  font-family: 'Fira Code', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.challenge-dot.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.challenge-dot.solved {
+  background: var(--success-soft);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.challenge-goal {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+
+.challenge-hint {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+}
+
+.challenge-feedback {
+  font-size: 0.82rem;
+  line-height: 1.48;
+  padding: 0.58rem 0.78rem;
+  border-radius: 9px;
+  font-weight: 500;
+}
+
+.challenge-feedback.ok {
+  background: var(--success-soft);
+  border: 1px solid color-mix(in srgb, var(--success) 50%, transparent);
+  color: var(--success);
+}
+
+.challenge-feedback.pending {
+  background: var(--err-syn-bg);
+  border: 1px solid var(--err-syn-border);
+  color: var(--err-syn);
+}
+
+.challenge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.btn-challenge-next {
+  background: var(--success-soft);
+  border-color: var(--success);
+  color: var(--success);
+  font-weight: 700;
+}
+
+/* --- Alternador "Exemplo Guiado / Usar meu código" no Modo Mágico --- */
+.magic-source-toggle {
+  display: inline-flex;
+  gap: 0.28rem;
+  padding: 0.2rem;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+}
+
+.m-src-btn {
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.26rem 0.72rem;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.m-src-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+/* --- Mini-Semáforo dentro do Modo Mágico --- */
+.magic-mini-semaphore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0.45rem 1rem;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.7rem;
+}
+
+.m-sem-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.18rem 0.56rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  color: var(--text-soft);
+  font-family: 'Fira Code', monospace;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.m-sem-pill.ms-active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--accent);
+}
+
+.m-sem-pill.ms-ok {
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 55%, transparent);
+  color: var(--success);
+}
+
+.m-sem-pill.ms-err-lex {
+  background: var(--err-lex-bg);
+  border-color: var(--err-lex-border);
+  color: var(--err-lex);
+}
+
+.m-sem-pill.ms-err-syn {
+  background: var(--err-syn-bg);
+  border-color: var(--err-syn-border);
+  border-style: dashed;
+  color: var(--err-syn);
+}
+
+.m-sem-pill.ms-err-sem {
+  background: var(--err-sem-bg);
+  border-color: var(--err-sem-border);
+  color: var(--err-sem);
+}
+
+.m-sem-pill.ms-blocked {
+  opacity: 0.55;
+  border-style: dotted;
+}
+
+.m-sem-sep {
+  color: var(--text-soft);
+  font-size: 0.68rem;
+}
+
+/* Árvore Dinâmica e Avisos no Modo Mágico ("Usar meu código") */
+.m-user-notice {
+  padding: 0.75rem 0.95rem;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-main);
+  text-align: center;
+}
+
+.m-user-notice.notice-err {
+  border-color: var(--err-syn-border);
+  background: var(--err-syn-bg);
+  color: var(--err-syn);
+}
+
+.m-user-notice.notice-lex {
+  border-color: var(--err-lex-border);
+  background: var(--err-lex-bg);
+  color: var(--err-lex);
+}
+
+.m-user-tree-scroll {
+  overflow: auto;
+  max-height: 235px;
+  padding: 0.65rem;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+}
+
+.m-mini-tree {
+  --ast-zoom: 0.86;
+  padding: 0.5em;
+}
+
+@media (max-width: 640px) {
+  .magic-mini-semaphore {
+    padding: 0.38rem 0.6rem;
+    gap: 0.22rem;
+  }
+
+  .m-sem-pill {
+    font-size: 0.62rem;
+    padding: 0.14rem 0.42rem;
+  }
+
+  .m-sem-sep {
+    display: none;
+  }
+
+  .m-src-btn {
+    font-size: 0.7rem;
+    padding: 0.24rem 0.55rem;
+  }
+}
